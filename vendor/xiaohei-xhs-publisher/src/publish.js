@@ -205,21 +205,22 @@ export async function uploadFile(client, filePath, scene = 'image') {
     );
   }
 
-  if (scene === 'video' && size > sliceThreshold) {
+  const largeVideo = scene === 'video' && size > sliceThreshold;
+  if (largeVideo && permit.hasSecret) {
     await uploadMultipart(permit, filePath, contentType, client.signal);
   } else {
-    const buf = fs.readFileSync(filePath);
+    const body = largeVideo ? await fs.openAsBlob(filePath) : fs.readFileSync(filePath);
     const headers = permit.hasSecret
-      ? cosHeadersForUpload(permit, host, contentType, buf.length)
+      ? cosHeadersForUpload(permit, host, contentType, size)
       : cosBaseHeaders(permit, host, {
           'Content-Type': contentType,
-          'Content-Length': String(buf.length),
+          'Content-Length': String(size),
         });
     const res = await fetch(`${permit.uploadAddr}/${permit.fileId}`, {
       signal: client.signal,
       method: 'PUT',
       headers,
-      body: buf,
+      body,
     });
     if (!res.ok) {
       const t = await res.text();
@@ -236,9 +237,6 @@ export async function uploadFile(client, filePath, scene = 'image') {
 }
 
 async function uploadMultipart(permit, filePath, contentType, signal) {
-  if (!permit.hasSecret) {
-    throw new Error('视频分片需要 permit 的 secretId/secretKey，当前接口未返回，当前也不会发这路 PUT');
-  }
   const host = new URL(permit.uploadAddr).host;
   const keyTime = cosKeyTime(permit.expireTime);
   const initHeaders = {

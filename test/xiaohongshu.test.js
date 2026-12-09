@@ -6,6 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import { DateTime } from 'luxon';
 import { TaskService } from '../src/task-service.js';
+import { uploadFile } from '../vendor/xiaohei-xhs-publisher/src/publish.js';
 
 function fixture(t, { onNote, onUpload } = {}) {
   const dataRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'fabu-xhs-'));
@@ -64,6 +65,30 @@ function fixture(t, { onNote, onUpload } = {}) {
   }
   return { service, uploads, notes, sources, finish };
 }
+
+test('小红书大视频凭令牌走单次流式上传', async t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'fabu-xhs-upload-'));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const video = path.join(folder, 'video.mp4');
+  const original = Buffer.alloc(5 * 1024 * 1024 + 1, 123);
+  fs.writeFileSync(video, original);
+  const client = {
+    get: async () => ({ json: { data: { uploadTempPermits: [{
+      token: 'fixture', fileIds: ['video-id'], uploadAddr: 'https://uploads.example',
+    }] } } }),
+  };
+  const put = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, 'https://uploads.example/video-id');
+    assert.equal(options.method, 'PUT');
+    assert.equal(options.headers['x-cos-security-token'], 'fixture');
+    assert.equal(options.headers['Content-Length'], String(original.length));
+    assert.ok(options.body instanceof Blob);
+    assert.deepEqual(Buffer.from(await options.body.arrayBuffer()), original);
+    return new Response(null, { status: 200 });
+  });
+  assert.equal((await uploadFile(client, video, 'video')).fileId, 'video-id');
+  assert.equal(put.mock.callCount(), 1);
+});
 
 for (const type of ['image_text', 'video']) {
   test(`小红书 ${type} 使用任务账号、素材及平台预约时间，复用幂等回执`, async t => {
