@@ -15,8 +15,8 @@ test("用途名称本身是最终动作时也会被阻止", async () => {
   await assert.rejects(() => safeClick(locator, "确认发布"), /安全保护/);
 });
 
-test("四个平台和所需封面比例完整", () => {
-  assert.deepEqual(Object.keys(PLATFORMS), ["douyin", "kuaishou", "channels", "bilibili"]);
+test("六个平台和所需封面比例完整", () => {
+  assert.deepEqual(Object.keys(PLATFORMS), ["douyin", "kuaishou", "channels", "bilibili", "sohu", "xiaohongshu"]);
   assert.deepEqual(new Set(Object.values(PLATFORMS).flatMap(platform => platform.coverRatios)), new Set(["3:4", "4:3", "16:9"]));
 });
 

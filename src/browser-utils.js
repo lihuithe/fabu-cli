@@ -1069,6 +1069,7 @@ export async function setPublishLocation(page, platform, locationName) {
 }
 
 const FINAL_PUBLISH_NAMES = Object.freeze({
+  sohu: /^发布$/,
   douyin: /^(?:发布|立即发布|确认发布)$/,
   kuaishou: /^(?:发布|立即发布|确认发布)$/,
   channels: /^(?:发表|立即发表|发布|立即发布)$/,
@@ -1111,7 +1112,8 @@ export async function clickFinalPublish(page, platform, { beforeClick = () => {}
         if (platform.key === "channels") await confirmChannelsDirectPublish(page, roots);
         return true;
       }
-      const nonButton = platform.key === "kuaishou"
+      const nonButton = platform.key === "sohu" ? root.locator("span.button-red").filter({ hasText: name })
+        : platform.key === "kuaishou"
         ? root.locator('[class*="button-primary"]').filter({ hasText: /^\s*发布\s*$/ })
         : platform.key === "bilibili" ? root.locator("span.submit-add").filter({ hasText: name }) : null;
       if (nonButton) {

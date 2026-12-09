@@ -3,6 +3,8 @@ const PLATFORM_NAMES = {
   kuaishou: '快手',
   channels: '视频号',
   bilibili: 'B站',
+  sohu: '搜狐视频',
+  xiaohongshu: '小红书',
 };
 let pollTimer = null;
 let activeBinding = null;
@@ -129,7 +131,7 @@ function renderBindingStatus(key, status) {
   const progress = panel.querySelector('.binding-progress');
   const button = panel.querySelector('.add-account');
   progress.hidden = false;
-  progress.querySelector('b').textContent = status.progress >= 85 ? '正在保存账号资料' : '等待扫码登录';
+  progress.querySelector('b').textContent = status.status === 'awaiting_verification' ? '等待人工验证' : status.progress >= 85 ? '正在保存账号资料' : '等待扫码登录';
   progress.querySelector('span').textContent = status.message || '登录成功后会自动采集昵称和头像';
   button.disabled = true;
   button.textContent = status.progress >= 85 ? '正在采集账号信息…' : '等待扫码…';

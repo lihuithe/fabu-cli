@@ -1,6 +1,7 @@
 const IMAGE_TEXT_PLATFORMS = {
   douyin: { name: '抖音', logo: '抖', className: 'douyin', titleInput: 'imageTextTitleDouyin', titleLimit: 30 },
   kuaishou: { name: '快手', logo: '快', className: 'kuaishou', titleInput: 'imageTextTitleKuaishou', titleLimit: 30 },
+  xiaohongshu: { name: '小红书', logo: '小', className: 'xhs', titleInput: 'imageTextTitleXiaohongshu', titleLimit: 20 },
   channels: { name: '视频号', logo: '视', className: 'channels', titleInput: 'imageTextTitleChannels', titleLimit: 100 },
 };
 const MAX_IMAGES = 18;
@@ -17,6 +18,7 @@ const IMAGE_TEXT_DRAFT_FIELDS = [
   'imageTextContent',
   'imageTextTitleDouyin',
   'imageTextTitleKuaishou',
+  'imageTextTitleXiaohongshu',
   'imageTextTitleChannels',
   'imageTextTitleChannelsShort',
   'imageTextDouyinDeclaration',
@@ -25,6 +27,7 @@ const IMAGE_TEXT_DRAFT_FIELDS = [
   'imageTextCommonScheduleTime',
   'imageTextDouyinScheduleTime',
   'imageTextKuaishouScheduleTime',
+  'imageTextXhsScheduleTime',
   'imageTextChannelsScheduleTime',
 ];
 const CHANNELS_SHORT_TITLE_ALLOWED = /^[\p{L}\p{N}\p{M} 《》“”"'‘’：:+＋?？%％℃]*$/u;
@@ -68,6 +71,7 @@ const commonScheduleControl = {
 const platformScheduleTimes = {
   douyin: document.getElementById('imageTextDouyinScheduleTime'),
   kuaishou: document.getElementById('imageTextKuaishouScheduleTime'),
+  xiaohongshu: document.getElementById('imageTextXhsScheduleTime'),
   channels: document.getElementById('imageTextChannelsScheduleTime'),
 };
 const platformScheduleControls = {
@@ -82,6 +86,12 @@ const platformScheduleControls = {
     date: document.getElementById('imageTextKuaishouScheduleDate'),
     hour: document.getElementById('imageTextKuaishouScheduleHour'),
     minute: document.getElementById('imageTextKuaishouScheduleMinute'),
+  },
+  xiaohongshu: {
+    input: platformScheduleTimes.xiaohongshu,
+    date: document.getElementById('imageTextXhsScheduleDate'),
+    hour: document.getElementById('imageTextXhsScheduleHour'),
+    minute: document.getElementById('imageTextXhsScheduleMinute'),
   },
   channels: {
     input: platformScheduleTimes.channels,
@@ -342,6 +352,7 @@ function updateAccountSelectionUi() {
   [
     [channelsHideLocation, 'channels'],
     [channelsOriginal, 'channels'],
+    [document.getElementById('imageTextDirectXhs'), 'xiaohongshu'],
   ].forEach(([input, key]) => {
     const active = selected.has(key);
     input.disabled = !active;
@@ -438,6 +449,7 @@ function updateCounts() {
   [
     ['imageTextTitleDouyin', 'imageTextTitleDouyinCount', 30],
     ['imageTextTitleKuaishou', 'imageTextTitleKuaishouCount', 30],
+    ['imageTextTitleXiaohongshu', 'imageTextTitleXiaohongshuCount', 20],
     ['imageTextTitleChannels', 'imageTextTitleChannelsCount', 100],
     ['imageTextTitleChannelsShort', 'imageTextTitleChannelsShortCount', 16],
   ].forEach(([inputId, countId, limit]) => {
@@ -484,7 +496,7 @@ function updateScheduleControlValue(control) {
 function scheduleLimits(key, now = Date.now()) {
   const minimumLead = key === 'douyin' || key === 'common'
     ? 2 * 60 * 60 * 1000
-    : 5 * 60 * 1000;
+    : (key === 'xiaohongshu' ? 60 : 5) * 60 * 1000;
   const maximumDays = key === 'douyin' || key === 'kuaishou' || key === 'common' ? 14 : 15;
   const step = key === 'common' ? 5 * 60 * 1000 : 60 * 1000;
   const minimumTimestamp = Math.ceil((now + minimumLead) / step) * step;
@@ -614,7 +626,7 @@ function updateSubmitHint() {
   const targetCount = selectedTargets().length;
   if (!selectedImages.length) submitHint.textContent = '请先选择需要发布的图片';
   else if (!targetCount) submitHint.textContent = `已选择 ${selectedImages.length} 张图片，请勾选发布账号`;
-  else submitHint.textContent = `已选择 ${selectedImages.length} 张图片、${targetCount} 个账号，每个账号会打开一个独立 Chrome 窗口`;
+  else submitHint.textContent = `已选择 ${selectedImages.length} 张图片、${targetCount} 个账号，将按平台设置执行`;
 }
 
 function openPlatformTitles() {
@@ -643,6 +655,10 @@ function validateForm() {
   const targets = selectedTargets();
   if (!targets.length) throw new Error('请至少选择一个发布账号');
   const selectedPlatforms = [...new Set(targets.map(target => target.platform_key))];
+  if (selectedPlatforms.includes('xiaohongshu')) {
+    if (!document.getElementById('imageTextDirectXhs').checked) throw new Error('请先开启小红书直接发布');
+    if (effectiveTitle('xiaohongshu').length > 20) throw new Error('小红书标题最多20字');
+  }
   const missing = selectedPlatforms.filter(key => !effectiveTitle(key));
   if (missing.length) throw new Error(`请填写通用标题或这些平台的独立标题：${missing.map(key => IMAGE_TEXT_PLATFORMS[key].name).join('、')}`);
   if (selectedPlatforms.includes('channels')) {
@@ -665,7 +681,7 @@ function showCompletion(task) {
   completionDialog.classList.toggle('has-error', failed);
   completionDialog.querySelector('.completion-icon').textContent = failed ? '!' : '✓';
   document.getElementById('imageTextCompletionTitle').textContent = failed ? '部分图文账号未完成' : '图文资料处理完成';
-  document.getElementById('imageTextCompletionMessage').textContent = failed ? '请查看失败原因和保留的平台页面' : '请在各平台窗口检查资料并手动发布';
+  document.getElementById('imageTextCompletionMessage').textContent = failed ? '请查看失败原因和保留的平台页面' : '请查看各账号的处理结果';
   const results = document.getElementById('imageTextCompletionResults');
   results.replaceChildren();
   (task.results || []).forEach(result => {
@@ -674,7 +690,7 @@ function showCompletion(task) {
     const name = document.createElement('strong');
     name.textContent = `${result.platform} · ${result.account}`;
     const status = document.createElement('span');
-    status.textContent = result.success ? '填写完成' : (result.message || '处理失败');
+    status.textContent = result.success ? (result.outcome === 'submitted' ? '已提交' : '填写完成') : (result.message || '处理失败');
     row.append(name, status);
     results.appendChild(row);
   });
@@ -805,7 +821,7 @@ form.addEventListener('submit', async event => {
   startButton.dataset.taskRunning = 'true';
   startButton.innerHTML = '<span>···</span> 正在创建图文任务';
   submitTitle.textContent = '正在准备图片和账号资料';
-  submitHint.textContent = '请稍候，即将打开各平台 Chrome 窗口';
+  submitHint.textContent = '请稍候，正在创建所选账号的任务';
   try {
     syncNativeImageInput();
     const data = new FormData(form);
@@ -841,7 +857,9 @@ fillTimeSelect(commonScheduleControl.minute, '分', everyFiveMinutes);
 fillTimeSelect(platformScheduleControls.douyin.hour, '时', scheduleHours);
 fillTimeSelect(platformScheduleControls.douyin.minute, '分', everyMinute);
 fillTimeSelect(platformScheduleControls.kuaishou.hour, '时', scheduleHours);
+fillTimeSelect(platformScheduleControls.xiaohongshu.hour, '时', scheduleHours);
 fillTimeSelect(platformScheduleControls.kuaishou.minute, '分', everyMinute);
+fillTimeSelect(platformScheduleControls.xiaohongshu.minute, '分', everyMinute);
 fillTimeSelect(platformScheduleControls.channels.hour, '时', scheduleHours);
 fillTimeSelect(platformScheduleControls.channels.minute, '分', everyMinute);
 syncScheduleControl(commonScheduleControl);

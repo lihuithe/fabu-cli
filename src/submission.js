@@ -1,3 +1,5 @@
+import { verificationFor } from './manual-verification.js';
+import { captureSohuBaseline, checkSohuSubmitTime, SOHU_LIST_URL, sohuReceipt } from './sohu-video.js';
 import { clickFinalPublish } from './browser-utils.js';
 import { AppError } from './errors.js';
 import { DateTime } from 'luxon';
@@ -62,11 +64,14 @@ export async function visibleReceipts(page, platformKey) {
 }
 
 export async function verifySubmission(page, platformKey, { timeoutMs = 30_000, previous = [], expected, context = {} } = {}) {
-  const deadline = Date.now() + timeoutMs;
+  let deadline = Date.now() + timeoutMs;
+  const guard = verificationFor(page);
   const prior = new Set(previous.map(r => `${r.url}:${r.text}`));
   do {
+    if (guard) deadline += await guard.check();
     const receipt = (await visibleReceipts(page, platformKey)).find(r => !prior.has(`${r.url}:${r.text}`))
       || (platformKey === 'channels' ? await channelsScheduledReceipt(page, expected) || await channelsImmediateReceipt(page, expected, context) : null)
+      || (platformKey === 'sohu' ? await sohuReceipt(page, expected, context) : null)
       || (platformKey === 'kuaishou' ? await kuaishouImmediateReceipt(page, expected, context) : null)
       || (platformKey === 'douyin' ? await douyinImageTextReceipt(page, expected, context) : null);
     if (receipt) return { outcome: 'submitted', evidence: { source: 'platform_receipt', ...receipt, observed_at: new Date().toISOString(), meaning: '平台接受提交；不代表审核通过或已经公开发布' } };
@@ -77,19 +82,36 @@ export async function verifySubmission(page, platformKey, { timeoutMs = 30_000, 
 }
 
 export async function submitAndVerify(page, platform, beforeClick, options = {}) {
+  const guard = verificationFor(page);
+  await guard?.check();
   const previous = await visibleReceipts(page, platform.key);
   const priorRecord = platform.key === 'channels' && await channelsScheduledReceipt(page, options.expected);
   const context = options.context || {};
   const onListPage = (platform.key === 'channels' && page.url().split(/[?#]/)[0] === CHANNELS_LIST_URL)
     || (platform.key === 'douyin' && context.contentType === 'image_text' && isDouyinManagePage(page));
+  if (platform.key === 'sohu' && page.url() === SOHU_LIST_URL) throw new AppError('STALE_SUBMISSION_RECEIPT', '搜狐已在作品管理页面');
+  if (platform.key === 'sohu') Object.assign(context, await captureSohuBaseline(page));
   if (previous.length || priorRecord || onListPage) throw new AppError('STALE_SUBMISSION_RECEIPT', '发布前页面已有成功回执或已在作品列表，需人工检查当前页面，未再次点击发布', { status: 409 });
   if (platform.key === 'channels' && options.expected?.title && !options.expected.scheduledAt) {
     context.baseline = await captureChannelsBaseline(page, options.expected.title);
   }
-  const clicked = await clickFinalPublish(page, platform, { beforeClick: () => {
-    context.submittedAt = new Date().toISOString();
-    return beforeClick?.();
-  } });
-  if (!clicked) throw new AppError('PUBLISH_BUTTON_NOT_FOUND', `${platform.name}未找到可点击的最终发布按钮`);
+  await guard?.check();
+  const click = async () => {
+    const clicked = await clickFinalPublish(page, platform, { beforeClick: async () => {
+      await guard?.check();
+      if (platform.key === 'sohu') await checkSohuSubmitTime(page, options.expected?.scheduledAt);
+      context.submittedAt = new Date().toISOString();
+      await beforeClick?.();
+    } });
+    if (!clicked) throw new AppError('PUBLISH_BUTTON_NOT_FOUND', `${platform.name}未找到可点击的最终发布按钮`);
+  };
+  try {
+    if (guard) await guard.prepare(click, () => !context.submittedAt);
+    else await click();
+  } catch (error) {
+    if (!context.submittedAt || !guard?.generation || guard.failure) throw error;
+    // A verification prompt may interrupt the final click after dispatch.
+    // Read the existing receipt without repeating the action.
+  }
   return verifySubmission(page, platform.key, { ...options, previous, context });
 }

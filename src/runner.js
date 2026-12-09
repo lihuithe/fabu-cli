@@ -1,7 +1,9 @@
+import { checkSohuUpload, prepareSohuVideo } from "./sohu-video.js";
+import { ManualVerification, verificationFor } from "./manual-verification.js";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright";
-import { bindingManager, chromePath, hasVisibleLoginPrompt, LOGIN_INVALID_MESSAGE } from "./account-binding.js";
+import { bindingManager, chromePath, sohuNickname, hasVisibleLoginPrompt, LOGIN_INVALID_MESSAGE } from "./account-binding.js";
 import { appendTopics, dismissKuaishouPublishGuide, fillFirst, findVideoInput, setChannelsLocationHidden, setChannelsOriginalIfAvailable, setPublishLocation, setRights, visibleFirst } from "./browser-utils.js";
 import { ChannelsVideoUploadMonitor, confirmDefaultCover, platformCoverSignature, uploadCovers, waitDouyinVideoUploaded, waitForPlatformCoverChange, waitKuaishouVideoUploaded } from "./cover-handlers.js";
 import { PLATFORMS } from "./platforms.js";
@@ -157,6 +159,7 @@ export class SharedChromeRunner {
   }
 
   async #markExpiredLogin(page, platform, job) {
+    await verificationFor(page)?.check();
     if (!(await hasVisibleLoginPrompt(page, platform.key))) return false;
     const reason = LOGIN_INVALID_MESSAGE;
     bindingManager.markLoginInvalid(platform.key, job.accountId, reason);
@@ -172,6 +175,8 @@ export class SharedChromeRunner {
 
   async #waitForForm(page, platform, job, timeoutMs = 180_000) {
     const deadline = Date.now() + timeoutMs;
+    const verification = verificationFor(page);
+    const initialGeneration = verification?.generation;
     const selectors = platform.key === "kuaishou"
       ? platform.contents
       : [...platform.titles, ...platform.contents];
@@ -180,7 +185,11 @@ export class SharedChromeRunner {
       if (page.isClosed()) throw new Error('Target page has been closed');
       await this.#markExpiredLogin(page, platform, job);
       await this.#dismissKuaishouGuide(page, platform, job);
+      if (platform.key === "sohu") await checkSohuUpload(page);
       if (await visibleFirst(page, selectors, 80)) return true;
+      // After a challenge Sohu sometimes returns to the empty upload screen.
+      if (platform.key === "sohu" && verification.generation !== initialGeneration &&
+          await page.getByText("点击或拖拽视频至此区域可上传视频", { exact: true }).isVisible()) return false;
       await page.waitForTimeout(platform.key === "kuaishou" ? 200 : 350);
     }
     return false;
@@ -194,6 +203,10 @@ export class SharedChromeRunner {
       await this.#markExpiredLogin(page, platform, job);
       const field = await findVideoInput(page, platform, Math.min(600, Math.max(1, deadline - Date.now())));
       if (field) {
+        if (platform.key === "sohu" && !await sohuNickname(page)) {
+          await page.waitForTimeout(250);
+          continue;
+        }
         await this.#markExpiredLogin(page, platform, job);
         return field;
       }
@@ -202,6 +215,17 @@ export class SharedChromeRunner {
   }
 
   async #fillReady(page, platform, job, monitor) {
+    const guard = verificationFor(page);
+    if (platform.key === "sohu") {
+      this.#stage(job, "filling", "正在填写搜狐视频资料与创作声明");
+      await prepareSohuVideo(page, platform, job, (status, message) => this.#stage(job, status, message));
+    } else {
+      await guard.prepare(() => this.#fillPlatformFields(page, platform, job, monitor));
+    }
+    await this.#submitIfRequested(page, platform, job);
+  }
+
+  async #fillPlatformFields(page, platform, job, monitor) {
     this.#throwIfCancelled();
     this.#stage(job, "filling", "正在填写标题、话题与简介");
     if (platform.key === "channels") {
@@ -278,16 +302,19 @@ export class SharedChromeRunner {
       await setScheduledPublish(page, platform, job.scheduledAt, message => this.log(`[${platform.name}/${job.account}] ${message}`), { timezone: 'Asia/Shanghai' });
       await this.#snapshot(page, job, "schedule_verified");
     }
+  }
+
+  async #submitIfRequested(page, platform, job) {
     if (job.directPublish) {
       this.#throwIfCancelled();
       if (platform.key === "douyin") {
         this.#stage(job, "publishing", "等待抖音视频上传完成后再点击发布");
-        await waitDouyinVideoUploaded(page, job, platform, this.log, 900_000, "点击发布");
+        await verificationFor(page).prepare(() => waitDouyinVideoUploaded(page, job, platform, this.log, 900_000, "点击发布"));
         this.#throwIfCancelled();
       }
       if (platform.key === "kuaishou") {
         this.#stage(job, "publishing", "等待快手视频上传完成后再点击发布");
-        await waitKuaishouVideoUploaded(page, job, platform, this.log, 900_000, "点击发布");
+        await verificationFor(page).prepare(() => waitKuaishouVideoUploaded(page, job, platform, this.log, 900_000, "点击发布"));
         this.#throwIfCancelled();
       }
       job.submissionContext = {};
@@ -317,6 +344,7 @@ export class SharedChromeRunner {
     let browser;
     let page;
     let monitor;
+    let guard;
     try {
       this.#throwIfCancelled();
       this.#stage(job, "launching", "正在启动独立 Chrome 窗口");
@@ -326,24 +354,36 @@ export class SharedChromeRunner {
       const context = await browser.newContext({ storageState: bindingManager.storageState(job.platformKey, job.accountId), viewport: null });
       page = await context.newPage();
       this.page = page;
+      guard = await new ManualVerification(page, (status, message) => this.#stage(job, status, message)).start();
       trackBrowserWindow(browser, page, message => this.log(`[${platform.name}/${job.account}] ${message}`));
+      if (platform.key === "sohu") {
+        const guide = page.locator(".guideBox").filter({ hasText: "播主榜单上线啦" });
+        const dismiss = guide.getByText("我知道了", { exact: true });
+        await page.addLocatorHandler(dismiss, () => dismiss.click());
+      }
       await centerPublishWindow(page);
       this.#stage(job, "browser_opened", "Chrome 已打开，正在进入平台上传页");
       this.log(`[${platform.name}/${job.account}] 独立 Chrome 窗口已启动`);
       this.#throwIfCancelled();
       this.#stage(job, "navigating", "正在定位视频上传位置");
       await page.goto(platform.url, { waitUntil: "commit", timeout: 90_000 });
-      const field = await this.#findVideoInputOrExpiredLogin(page, platform, job);
-      if (!field) throw new Error("登录后仍未检测到视频上传框");
+      const field = await guard.prepare(async () => {
+        const input = await this.#findVideoInputOrExpiredLogin(page, platform, job);
+        if (!input) throw new Error("登录后仍未检测到视频上传框");
+        return input;
+      });
       await this.#saveLoginState(context, platform, job, "上传页已就绪");
       if (platform.key === "channels") monitor = new ChannelsVideoUploadMonitor(page, job.video, message => this.log(`[${platform.name}/${job.account}] ${message}`));
       this.#throwIfCancelled();
       this.#stage(job, "uploading", "正在上传视频并等待平台处理");
       const uploadField = platform.key === "bilibili" ? await this.#waitForBilibiliUploader(page, platform, job) : field;
       if (!uploadField) throw new Error("B站上传页加载完成后未找到视频上传框");
-      await uploadField.setInputFiles(job.video);
-      this.log(`[${platform.name}/${job.account}] 视频已开始上传，并行填写流程继续`);
-      if (!(await this.#waitForForm(page, platform, job))) throw new Error("等待视频处理/资料表单超时");
+      await guard.prepare(async () => {
+        if (platform.key === "sohu" && await page.locator(platform.titles[0]).isVisible()) return;
+        await uploadField.setInputFiles(job.video);
+        if (!(await this.#waitForForm(page, platform, job))) throw new Error("等待视频处理/资料表单超时");
+      });
+      this.log(`[${platform.name}/${job.account}] 已进入视频资料表单`);
       await this.#fillReady(page, platform, job, monitor);
       await this.#saveLoginState(context, platform, job, job.directPublish ? "已点击发布按钮" : (job.scheduledAt ? "资料、封面和定时时间处理完成" : "资料和封面处理完成"));
       this.#stage(job, "ready", job.directPublish ? "平台已确认接受提交" : (job.scheduledAt ? "资料与定时时间已填写，等待人工检查并发布" : "资料填写完成，等待人工检查并发布"));
@@ -352,7 +392,7 @@ export class SharedChromeRunner {
       if (job.directPublish && job.closeAfterSubmit) await closeTrackedBrowser(browser);
       this.log(`[${platform.name}/${job.account}] 并行任务已完成${job.scheduledAt ? "，定时时间已选择" : ""}${job.directPublish ? "，已点击发布按钮" : "；浏览器保留，请人工检查后发布"}`);
     } catch (caughtError) {
-      const error = normalizePlatformWindowError(caughtError);
+      const error = guard?.failure || normalizePlatformWindowError(caughtError);
       const loginExpired = error.code === "LOGIN_EXPIRED";
       if (job.submissionStarted) {
         this.#submissionDiagnostic(job, { error: { code: error.code, message: error.message } });
@@ -362,6 +402,10 @@ export class SharedChromeRunner {
       const cancelled = this.cancelled || error.message === "任务已取消";
       this.#stage(job, cancelled ? "cancelled" : "failed", cancelled ? "任务已取消" : error.message);
       this.#report(job, false, cancelled ? "任务已取消" : error.message, job.submissionStarted ? 'SUBMISSION_UNKNOWN' : error.code || (loginExpired ? "LOGIN_EXPIRED" : 'AUTOMATION_FAILED'), { outcome: job.submissionStarted ? 'submission_unknown' : 'failed' });
+      if (error.code === "VERIFICATION_TIMEOUT" || error.code === "SOHU_UPLOAD_STOPPED") {
+        await closeTrackedBrowser(browser);
+        return;
+      }
       if (loginExpired) {
         await closeTrackedBrowser(browser);
         this.log(`[${platform.name}/${job.account}] 检测到登录页面，已关闭该账号浏览器并标记登录失效`);
@@ -372,6 +416,7 @@ export class SharedChromeRunner {
       this.log(`[${platform.name}/${job.account}] 并行任务失败：${error.message}${canRetainBrowser ? "；浏览器保留，请检查失败现场" : "；浏览器进程已释放"}`);
       if (!browser) this.log(`[${platform.name}/${job.account}] Chrome 启动失败：${error.message}`);
     } finally {
+      guard?.stop();
       monitor?.stop();
       // 成功和失败现场都保留；用户关闭窗口后 Playwright 会自行释放进程。
     }

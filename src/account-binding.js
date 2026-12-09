@@ -1,3 +1,4 @@
+import { ManualVerification } from "./manual-verification.js";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -20,7 +21,9 @@ const closingBindingBrowsers = new WeakSet();
 fs.mkdirSync(STATE_ROOT, { recursive: true });
 fs.mkdirSync(ACCOUNT_ASSET_ROOT, { recursive: true });
 
+const SOHU_PROFILE_IMAGE = 'a[href*="authorHome.html?uid="]:not([href$="uid=-1"]) img.up-header-user-photo[title]';
 const LOGIN_SELECTORS = {
+  xiaohongshu: [".user-info .name-box", ".user-info .account-name", '[class*="nickname"]'],
   douyin: ["div.name-_lSSDc", 'div[class*="userName"]', 'div[class*="nickname"]', "div.unique_id-EuH8eA"],
   kuaishou: [".user-info-name", ".user-name", '[class*="user-name"]', '[class*="nickname"]', '[class*="userName"]'],
   channels: ["div.finder-info-container h2.finder-nickname", "h2.finder-nickname", ".weui-desktop-account__nickname", '[class*="finder-nickname"]', '[class*="nickname"]'],
@@ -32,6 +35,8 @@ const LOGIN_SELECTORS = {
   ]
 };
 const AVATAR_SELECTORS = {
+  xiaohongshu: [".user-info img.user_avatar", '.user-info img[class*="avatar"]'],
+  sohu: [SOHU_PROFILE_IMAGE],
   douyin: ['img[class*="avatar"]', '[class*="avatar"] img', '[class*="avatar"]', 'header img[src*="avatar"]'],
   kuaishou: [".user-avatar img", 'img[class*="avatar"]', '[class*="avatar"] img', '[class*="avatar"]'],
   channels: ["div.finder-info-container img.avatar", 'img[class*="avatar"]', '[class*="avatar"] img', '[class*="avatar"]', ".weui-desktop-account img"],
@@ -66,12 +71,15 @@ const KUAISHOU_QR_SWITCH_SELECTORS = [
   '[class*="qrCode"]'
 ];
 const LOGIN_FOCUS_SELECTORS = {
+  xiaohongshu: ['input[placeholder*="手机号"]', ".login-box-container", '[class*="qrcode"]'],
+  sohu: ['text="扫码登录"', 'text="短信登录"'],
   douyin: ['article:has-text("扫码登录")', 'input[placeholder="请输入手机号"]', 'text="扫码登录"', '[class*="qrcode"]', '[class*="qr-code"]', '[class*="login"] canvas'],
   kuaishou: [...KUAISHOU_QR_READY_SELECTORS, '[class*="qrcode"] img', '[class*="qr-code"] img', 'img[src*="qr"]', '[class*="login"] canvas'],
   channels: ['text="扫码登录"', 'text="微信扫码登录"', '[class*="qrcode"]', '[class*="qr_code"]', ".login-container", "canvas"],
   bilibili: ['img[alt="Scan me!"]', ".login-scan__qrcode", '[class*="qrcode"]', '[class*="qr-code"]', '[class*="login"] canvas']
 };
 const LOGIN_EXPIRED_SELECTORS = {
+  sohu: ['text="未登录，请前去"', 'text="登录解锁更多功能"'],
   douyin: ['article:has-text("扫码登录")', 'text="扫码登录"', 'input[placeholder="请输入手机号"]', 'input[placeholder*="手机号"]', '[class*="login"] [class*="qrcode"]', '[class*="login"] canvas'],
   kuaishou: ['text="快手APP，扫码登录"', 'text="打开快手APP 扫一扫登录"', 'text="扫码登录"', 'input[placeholder*="手机号"]', '[class*="qrcode"]', '[class*="login"] canvas'],
   channels: ['text="微信扫码登录"', 'text="扫码登录"', ".login-container", '[class*="login"] [class*="qrcode"]', '[class*="login"] canvas'],
@@ -84,16 +92,20 @@ const LOGIN_EXPIRED_URLS = {
   bilibili: [/passport\.bilibili\.com/i, /\/login(?:[/?#]|$)/i]
 };
 const LOGIN_INSTRUCTIONS = Object.freeze({
+  xiaohongshu: "扫码或短信登录",
+  sohu: "扫码、短信或账号登录",
   douyin: "扫码登录",
   kuaishou: "快手APP扫码登录",
   channels: "微信扫码登录",
   bilibili: "扫码或账号登录"
 });
 export const BINDING_URLS = Object.freeze({
+  xiaohongshu: "https://creator.xiaohongshu.com/login",
   kuaishou: "https://passport.kuaishou.com/pc/account/login/",
   channels: "https://channels.weixin.qq.com"
 });
 const PROFILE_URLS = Object.freeze({
+  xiaohongshu: PLATFORMS.xiaohongshu.url,
   kuaishou: "https://cp.kuaishou.com/profile",
   bilibili: "https://member.bilibili.com/platform/home"
 });
@@ -310,7 +322,7 @@ async function collectProfile(page, context, key, remark, accountId) {
   let source = apiProfile.avatar_source;
   const apiIdentifiedAccount = Boolean(apiProfile.nickname);
   while (Date.now() < deadline && (!nickname || (!source && !apiIdentifiedAccount))) {
-    nickname ||= await visibleText(page, LOGIN_SELECTORS[key]);
+    nickname ||= key === "sohu" ? await sohuNickname(page) : await visibleText(page, LOGIN_SELECTORS[key]);
     source ||= await avatarUrl(page, key);
     if (nickname && source) break;
     await page.waitForTimeout(400);
@@ -319,6 +331,15 @@ async function collectProfile(page, context, key, remark, accountId) {
   nickname ||= `${PLATFORMS[key].name}账号`;
   const avatar = await saveAvatar(context, source, key, accountId);
   return { nickname, nickname_captured: nicknameCaptured, avatar, avatar_source: source };
+}
+
+export async function sohuNickname(page) {
+  const image = page.locator(SOHU_PROFILE_IMAGE);
+  if (!await image.isVisible().catch(() => false)) return "";
+  return image.evaluate(img => {
+    const uid = new URL(img.parentElement.href).searchParams.get("uid");
+    return /^[1-9]\d*$/.test(uid || "") ? img.title.trim() : "";
+  });
 }
 
 async function hasLoginMarker(page, key) {
@@ -345,6 +366,13 @@ async function openKuaishouCreatorHome(page) {
 }
 
 async function hasPlatformLogin(page, context, key) {
+  if (key === "xiaohongshu") {
+    const url = new URL(page.url());
+    if (url.hostname !== "creator.xiaohongshu.com" || !/^\/(?:creator\/home|new\/home|publish|statistics)(?:\/|$)/.test(url.pathname)) return false;
+    const cookies = await context.cookies(PLATFORMS.xiaohongshu.url);
+    return cookies.some(c => ["web_session", "access-token-creator.xiaohongshu.com", "customer-sso-sid", "galaxy_creator_session_id", "access-token", "customer_sso_sid"].includes(c.name) && c.value);
+  }
+  if (key === "sohu") return Boolean(await sohuNickname(page));
   if (key === "kuaishou" && await kuaishouRedirectBlocked(page)) return false;
   if (await hasLoginMarker(page, key)) return true;
   try {
@@ -447,6 +475,12 @@ async function centerKuaishouLoginCard(locator) {
 export async function focusLoginArea(page, key, timeoutMs = 12_000) {
   const deadline = Date.now() + timeoutMs;
   do {
+    if (key === "sohu") {
+      const login = page.getByRole("link", { name: "登录", exact: true });
+      if (await login.isVisible() && !await page.getByText("登录解锁更多功能", { exact: true }).isVisible()) {
+        await login.click({ timeout: 1000 }).catch(() => {});
+      }
+    }
     if (key === "kuaishou") await switchKuaishouToQrLogin(page);
     for (const selector of LOGIN_FOCUS_SELECTORS[key] ?? []) {
       try {
@@ -573,6 +607,7 @@ export class AccountBindingManager {
     const platform = PLATFORMS[key];
     const task = this.tasks.get(bindingId);
     let browser;
+    let guard;
     try {
       browser = await chromium.launch({
         executablePath: chromePath(),
@@ -583,6 +618,7 @@ export class AccountBindingManager {
       trackBindingBrowser(browser);
       const context = await browser.newContext({ viewport: BINDING_WINDOW.viewport });
       const page = await context.newPage();
+      guard = await new ManualVerification(page, (status, message) => Object.assign(task, { message, status })).start();
       await page.goto(BINDING_URLS[key] || platform.url, { waitUntil: "domcontentloaded", timeout: 90_000 });
       await page.bringToFront();
       await page.waitForTimeout(600);
@@ -595,7 +631,10 @@ export class AccountBindingManager {
         progress: 55
       });
       const deadline = Date.now() + 300_000;
-      while (Date.now() < deadline) {
+      const initialPause = guard.pausedMs;
+      while (true) {
+        await guard.check();
+        if (Date.now() >= deadline + guard.pausedMs - initialPause) break;
         if (key === "kuaishou" && await kuaishouRedirectBlocked(page)) {
           Object.assign(task, { message: "登录成功，正在进入快手创作者平台", progress: 80 });
           await openKuaishouCreatorHome(page);
@@ -611,6 +650,7 @@ export class AccountBindingManager {
               continue;
             }
           }
+          await guard.check();
           if (await hasPlatformLogin(page, context, key)) {
             const accountId = replaceAccountId || crypto.randomUUID().replaceAll("-", "").slice(0, 16);
             const stateFile = `${key}-${accountId}.json`;
@@ -643,8 +683,9 @@ export class AccountBindingManager {
       }
       Object.assign(task, { is_running: false, status: "failed", message: "登录等待超时，请重新绑定", progress: 0 });
     } catch (error) {
-      Object.assign(task, { is_running: false, status: "failed", message: `绑定失败：${error.message}`, progress: 0 });
+      Object.assign(task, { is_running: false, status: "failed", message: `绑定失败：${guard?.failure?.message || error.message}`, progress: 0 });
     } finally {
+      guard?.stop();
       await closeBindingBrowser(browser);
     }
   }

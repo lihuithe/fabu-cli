@@ -3,18 +3,24 @@ const PLATFORM_NAMES = {
   kuaishou: '快手',
   channels: '视频号',
   bilibili: 'B站',
+  sohu: '搜狐视频',
+  xiaohongshu: '小红书',
 };
 const PLATFORM_LOGOS = {
   douyin: { className: 'douyin', text: '抖' },
   kuaishou: { className: 'kuaishou', text: '快' },
   channels: { className: 'channels', text: '视' },
   bilibili: { className: 'bili', text: 'B' },
+  sohu: { className: 'sohu', text: '狐' },
+  xiaohongshu: { className: 'xhs', text: '小' },
 };
 const COVER_REQUIREMENTS = {
   douyin: ['3:4', '4:3'],
   kuaishou: ['3:4'],
   channels: ['3:4'],
   bilibili: ['4:3', '16:9'],
+  sohu: ['16:9'],
+  xiaohongshu: ['3:4'],
 };
 const RATIO_VALUES = { '3:4': 3 / 4, '4:3': 4 / 3, '16:9': 16 / 9 };
 const TITLE_FIELDS = {
@@ -22,6 +28,8 @@ const TITLE_FIELDS = {
   kuaishou: { id: 'titleKuaishou', limit: 30 },
   channels: { id: 'titleChannels', limit: 100 },
   bilibili: { id: 'titleBilibili', limit: 80 },
+  sohu: { id: 'titleSohu', limit: 500 },
+  xiaohongshu: { id: 'titleXhs', limit: 20 },
 };
 const CHANNELS_SHORT_TITLE_ALLOWED = /^[\p{L}\p{N}\p{M} 《》“”"'‘’：:+＋?？%％℃]*$/u;
 
@@ -49,6 +57,8 @@ const PUBLISH_DRAFT_FIELDS = [
   'titleChannels',
   'titleChannelsShort',
   'titleBilibili',
+  'titleSohu',
+  'titleXhs',
   'topics',
   'intro',
   'publishLocation',
@@ -57,6 +67,10 @@ const PUBLISH_DRAFT_FIELDS = [
   'kuaishouScheduleTime',
   'channelsScheduleTime',
   'bilibiliScheduleTime',
+  'sohuScheduleTime',
+  'xiaohongshuScheduleTime',
+  'sohuVisibility',
+  'sohuDownload',
 ];
 
 const form = document.getElementById('publishForm');
@@ -77,6 +91,7 @@ const directPublishDouyin = document.getElementById('directPublishDouyin');
 const directPublishKuaishou = document.getElementById('directPublishKuaishou');
 const directPublishChannels = document.getElementById('directPublishChannels');
 const directPublishBilibili = document.getElementById('directPublishBilibili');
+const directPublishSohu = document.getElementById('directPublishSohu');
 const scheduleEnabled = document.getElementById('scheduleEnabled');
 const scheduleFields = document.getElementById('scheduleFields');
 const commonScheduleTime = document.getElementById('commonScheduleTime');
@@ -93,6 +108,7 @@ const kuaishouScheduleHour = document.getElementById('kuaishouScheduleHour');
 const kuaishouScheduleMinute = document.getElementById('kuaishouScheduleMinute');
 const channelsScheduleTime = document.getElementById('channelsScheduleTime');
 const bilibiliScheduleTime = document.getElementById('bilibiliScheduleTime');
+const sohuScheduleTime = document.getElementById('sohuScheduleTime');
 const bilibiliScheduleDate = document.getElementById('bilibiliScheduleDate');
 const bilibiliScheduleHour = document.getElementById('bilibiliScheduleHour');
 const bilibiliScheduleMinute = document.getElementById('bilibiliScheduleMinute');
@@ -101,10 +117,12 @@ const platformScheduleTimes = {
   kuaishou: kuaishouScheduleTime,
   channels: channelsScheduleTime,
   bilibili: bilibiliScheduleTime,
+  sohu: sohuScheduleTime,
+  xiaohongshu: document.getElementById('xiaohongshuScheduleTime'),
 };
 const scheduleCard = document.getElementById('scheduleCard');
 const completionModal = document.getElementById('completionModal');
-const PLATFORM_TITLE_INPUT_IDS = ['titleDouyin', 'titleKuaishou', 'titleChannels', 'titleChannelsShort', 'titleBilibili'];
+const PLATFORM_TITLE_INPUT_IDS = ['titleDouyin', 'titleKuaishou', 'titleChannels', 'titleChannelsShort', 'titleBilibili', 'titleSohu', 'titleXhs'];
 const platformTitleModal = document.getElementById('platformTitleModal');
 const openPlatformTitles = document.getElementById('openPlatformTitles');
 const platformTitleClose = document.getElementById('platformTitleClose');
@@ -168,6 +186,7 @@ function savePublishDraft() {
     direct_publish_kuaishou: directPublishKuaishou.checked,
     direct_publish_channels: directPublishChannels.checked,
     direct_publish_bilibili: directPublishBilibili.checked,
+    direct_publish_sohu: directPublishSohu.checked,
     schedule_enabled: scheduleEnabled.checked,
     video_metadata: videoMetadata,
     saved_at: Date.now(),
@@ -195,6 +214,7 @@ function restorePublishDraftFields() {
   directPublishKuaishou.checked = Boolean(publishDraft.direct_publish_kuaishou);
   directPublishChannels.checked = Boolean(publishDraft.direct_publish_channels);
   directPublishBilibili.checked = Boolean(publishDraft.direct_publish_bilibili);
+  directPublishSohu.checked = Boolean(publishDraft.direct_publish_sohu);
   scheduleEnabled.checked = Boolean(publishDraft.schedule_enabled);
   const kuaishouDeclarationAliases = {
     不添加声明: '',
@@ -222,6 +242,8 @@ function restorePublishDraftFields() {
     ['titleChannels', 'titleChannelsCount', 100],
     ['titleChannelsShort', 'titleChannelsShortCount', 16],
     ['titleBilibili', 'titleBilibiliCount', 80],
+    ['titleSohu', 'titleSohuCount', 500],
+    ['titleXhs', 'titleXhsCount', 20],
     ['intro', 'introCount', 1000],
   ].forEach(([id, countId, max]) => {
     document.getElementById(countId).textContent = `${document.getElementById(id).value.length} / ${max}`;
@@ -439,8 +461,8 @@ function updateScheduleUi() {
     const input = platformScheduleTimes[key];
     input.disabled = !active;
     if (key === 'bilibili') return;
-    const minimumLead = key === 'douyin' ? 2 * 60 * 60 * 1000 : 5 * 60 * 1000;
-    const maximumDays = key === 'douyin' || key === 'kuaishou' ? 14 : 15;
+    const minimumLead = (key === 'douyin' ? 120 : ['sohu', 'xiaohongshu'].includes(key) ? 60 : 5) * 60_000;
+    const maximumDays = key === 'douyin' || key === 'kuaishou' ? 14 : key === 'sohu' ? 7 : 15;
     const minimum = new Date(Math.ceil((now + minimumLead) / minuteStep) * minuteStep);
     const maximum = new Date(now + maximumDays * 24 * 60 * 60 * 1000);
     if (key === 'douyin') {
@@ -513,7 +535,8 @@ function scheduledTimeError() {
       ? timeValueError(effectiveValue, platformName, 2 * 60 * 60 * 1000, 14)
       : key === 'kuaishou'
         ? timeValueError(effectiveValue, platformName, 5 * 60 * 1000, 14)
-        : timeValueError(effectiveValue, platformName);
+        : key === 'xiaohongshu' ? timeValueError(effectiveValue, platformName, 60 * 60_000, 15)
+        : key === 'sohu' ? timeValueError(effectiveValue, platformName, 60 * 60_000, 7) : timeValueError(effectiveValue, platformName);
     if (error) return error;
     if (key === 'bilibili' && Number(effectiveValue.slice(-2)) % 5 !== 0) return 'B站发布时间的分钟只能选择 00、05、10…55';
   }
@@ -538,6 +561,7 @@ function selectedPlatforms() {
 }
 
 function platformCoverRatios(key) {
+  if (key === 'xiaohongshu' && videoMetadata.width > videoMetadata.height) return ['4:3'];
   if (key === 'channels' && videoMetadata.width > videoMetadata.height) return ['3:4', '4:3'];
   return COVER_REQUIREMENTS[key] || [];
 }
@@ -588,7 +612,7 @@ function updateAccountSelectionUi() {
   updatePlatformTitleFields();
   updateScheduleUi();
   const count = selectedTargets().length;
-  if (taskMode !== 'running') submitHint.textContent = count ? `已选择 ${count} 个账号，提交后每个账号会打开一个独立 Chrome 窗口` : '请在上方勾选本次需要发布的账号';
+  if (taskMode !== 'running') submitHint.textContent = count ? `已选择 ${count} 个账号，将按各平台设置执行任务` : '请在上方勾选本次需要发布的账号';
 }
 
 function renderPublishAccounts(accounts) {
@@ -656,6 +680,7 @@ async function loadPublishAccounts() {
 
 function updateDeclarations() {
   const selected = new Set(selectedPlatforms());
+  document.querySelectorAll('.sohu-setting').forEach(field => { field.hidden = !selected.has('sohu'); });
   document.querySelectorAll('.declaration-card').forEach((card) => {
     const active = selected.has(card.dataset.platform);
     const select = card.querySelector('select');
@@ -692,6 +717,8 @@ function updatePlatformTitleCounts() {
     ['titleChannels', 'titleChannelsCount', 100],
     ['titleChannelsShort', 'titleChannelsShortCount', 16],
     ['titleBilibili', 'titleBilibiliCount', 80],
+    ['titleSohu', 'titleSohuCount', 500],
+    ['titleXhs', 'titleXhsCount', 20],
   ].forEach(([id, countId, max]) => {
     document.getElementById(countId).textContent = `${document.getElementById(id).value.length} / ${max}`;
   });
@@ -922,6 +949,8 @@ async function clearPublishForm() {
     ['titleChannelsCount', 100],
     ['titleChannelsShortCount', 16],
     ['titleBilibiliCount', 80],
+    ['titleSohuCount', 500],
+    ['titleXhsCount', 20],
     ['introCount', 1000],
   ].forEach(([id, max]) => {
     document.getElementById(id).textContent = `0 / ${max}`;
@@ -935,6 +964,8 @@ async function clearPublishForm() {
   directPublishKuaishou.checked = false;
   directPublishChannels.checked = false;
   directPublishBilibili.checked = false;
+  directPublishSohu.checked = false;
+  document.getElementById('directPublishXhs').checked = false;
   scheduleEnabled.checked = false;
   Object.values(platformScheduleTimes).forEach((input) => { input.value = ''; });
   commonScheduleTime.value = '';
@@ -1291,7 +1322,7 @@ function openSchedulePicker(input) {
   if (typeof input.showPicker !== 'function') return;
   try { input.showPicker(); } catch (_) {}
 }
-[channelsScheduleTime].forEach((input) => {
+[channelsScheduleTime, platformScheduleTimes.xiaohongshu].forEach((input) => {
   input.addEventListener('click', () => openSchedulePicker(input));
 });
 commonScheduleDate.addEventListener('click', () => openSchedulePicker(commonScheduleDate));
@@ -1381,6 +1412,8 @@ document.addEventListener('click', async (event) => {
   ['titleChannels', 'titleChannelsCount', 100],
   ['titleChannelsShort', 'titleChannelsShortCount', 16],
   ['titleBilibili', 'titleBilibiliCount', 80],
+  ['titleSohu', 'titleSohuCount', 500],
+  ['titleXhs', 'titleXhsCount', 20],
   ['intro', 'introCount', 1000],
 ].forEach(([id, countId, max]) => {
   const field = document.getElementById(id);
@@ -1409,8 +1442,9 @@ form.addEventListener('submit', async (event) => {
   const targets = selectedTargets();
   const selected = selectedPlatforms();
   if (!targets.length) return showToast('请至少勾选一个需要发布的账号', 'error');
+  if (selected.includes('xiaohongshu') && !document.getElementById('directPublishXhs').checked) return showToast('请先开启小红书直接发布', 'error');
   if (!video.files[0]) return showToast('请先选择视频文件', 'error');
-  if (selected.includes('channels') && (!videoMetadata.width || !videoMetadata.height)) {
+  if ((selected.includes('channels') || selected.includes('xiaohongshu')) && (!videoMetadata.width || !videoMetadata.height)) {
     return showToast('正在读取视频方向，请稍后再试', 'error');
   }
   for (const key of selected) {
@@ -1455,6 +1489,7 @@ form.addEventListener('submit', async (event) => {
   data.set('direct_publish_kuaishou', directPublishKuaishou.checked ? 'true' : 'false');
   data.set('direct_publish_channels', directPublishChannels.checked ? 'true' : 'false');
   data.set('direct_publish_bilibili', directPublishBilibili.checked ? 'true' : 'false');
+  data.set('direct_publish_sohu', directPublishSohu.checked ? 'true' : 'false');
   data.set('video_width', String(videoMetadata.width));
   data.set('video_height', String(videoMetadata.height));
   savePublishDraft();

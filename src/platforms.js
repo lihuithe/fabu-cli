@@ -33,9 +33,11 @@ export function normalizeDeclaration(platformKey, declaration) {
 }
 
 export const DECLARATION_OPTIONS = Object.freeze({
+  xiaohongshu: [],
   douyin: ["无需添加自主声明", "内容由AI生成", "内容为个人观点或见解", "内容为转载信息", "内容含营销推广信息", "虚构演绎，仅供娱乐"],
   kuaishou: [...KUAISHOU_OFFICIAL_DECLARATIONS],
   channels: ["无需标注", "含AI生成内容", "内容为虚构剧情，仅供娱乐", "个人观点，仅供参考", "内容包含营销广告", "内容为自行拍摄"],
+  sohu: ["无需标注", "含AI生成内容", "含虚构演绎内容", "内容含营销信息", "内容为转载信息", "个人观点，仅供参考", "自制原创", "内容可能引人不适，请谨慎观看", "内容含有高危险行为，请勿模仿", "请理性适度消费", "未成年人请在监护人指导下浏览", "未开放景区"],
   bilibili: ["内容无需标注", "含AI生成内容", "含虚构演绎内容", "内容含营销信息", "个人观点，仅供参考", "内容为转载"]
 });
 
@@ -79,6 +81,16 @@ export const PLATFORMS = Object.freeze({
     videoInputs: ['input[type="file"][accept*="video"]', 'input[type="file"]'],
     titles: ['input[placeholder*="标题"]', '.video-title input'],
     contents: ['textarea[placeholder*="简介"]', '.desc-text-wrp textarea', 'div[contenteditable="true"]'], coverRatios: ["4:3", "16:9"]
+  },
+  sohu: {
+    key: "sohu", name: "搜狐视频", url: "https://tv.sohu.com/s/center/index.html#/",
+    videoInputs: ['input[type="file"]'],
+    titles: ['.tiptap[contenteditable="true"]'],
+    contents: ['textarea.textarea-inner'], coverRatios: ["16:9"]
+  },
+  xiaohongshu: {
+    key: "xiaohongshu", name: "小红书", url: "https://creator.xiaohongshu.com/creator/home",
+    coverRatios: ["3:4"]
   }
 });
 
@@ -136,6 +148,7 @@ export const SCHEDULE_MAX_DAYS_BY_PLATFORM = Object.freeze({
   douyin: 14,
   kuaishou: KUAISHOU_SCHEDULE_MAX_DAYS,
   channels: 15,
+  sohu: 7,
   bilibili: 15
 });
 

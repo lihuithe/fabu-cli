@@ -13,7 +13,7 @@
   <script src="/static/core-shell.js"></script>
   <main class="page-shell"><div class="content-width">
     <div class="page-title-row">
-      <div><h1>图文发布</h1><p>使用预先绑定的账号，为抖音、快手和视频号并行填写图文资料</p></div>
+      <div><h1>图文发布</h1><p>使用预先绑定的账号，为抖音、快手、视频号和小红书创建图文任务</p></div>
       <a class="secondary-btn manage-account-btn" href="/accounts">管理平台账号</a>
     </div>
     <form id="imageTextForm">
@@ -56,7 +56,7 @@
       <section class="panel">
         <div class="panel-head"><div><span class="flow-number">2</span><h2>选择本次发布账号</h2></div><span class="section-tip">仅显示支持图文发布的平台</span></div>
         <div class="publish-account-groups image-text-account-groups" id="imageTextAccountTargetList"><div class="account-list-loading">正在读取已绑定账号…</div></div>
-        <div class="manual-note"><b>按账号选择 · 全部并行执行</b><span>每个勾选的账号会使用自己的独立登录状态，并打开一个独立 Chrome 窗口；资料填写完成后不会点击最终发布。</span></div>
+        <div class="manual-note"><b>按账号选择 · 全部并行执行</b><span>小红书须勾选「小红书直接发布」。其他平台会保留填写好的页面供检查。</span></div>
       </section>
 
       <section class="panel image-text-platform-settings" id="imageTextPlatformSettings">
@@ -80,6 +80,11 @@
             <input id="imageTextChannelsHideLocation" name="channels_hide_location" type="checkbox" value="true" disabled>
             <span class="original-check" aria-hidden="true">✓</span>
             <span class="original-option-copy"><strong>视频号不显示位置</strong><small>开启后将位置设置为“不显示位置”</small></span>
+          </label>
+          <label class="original-option inactive" for="imageTextDirectXhs" data-platform="xiaohongshu">
+            <input id="imageTextDirectXhs" name="direct_publish_xiaohongshu" type="checkbox" value="true" disabled>
+            <span class="original-check" aria-hidden="true">✓</span>
+            <span class="original-option-copy"><strong>小红书直接发布</strong><small>上传后通过接口提交笔记</small></span>
           </label>
           <label class="original-option inactive" id="imageTextChannelsOriginalOption" for="imageTextChannelsOriginal" data-platform="channels">
             <input id="imageTextChannelsOriginal" name="channels_original" type="checkbox" value="true" disabled>
@@ -141,9 +146,19 @@
                 <input id="imageTextChannelsScheduleTime" name="scheduled_at_channels" type="hidden" disabled>
               </div>
             </div>
+            <div class="schedule-time-field inactive" data-platform="xiaohongshu">
+              <label class="field-label" for="imageTextXhsScheduleDate">小红书发布时间</label>
+              <div class="platform-datetime-control">
+                <input class="form-control" id="imageTextXhsScheduleDate" type="date" aria-label="小红书图文发布日期" disabled>
+                <select class="form-select" id="imageTextXhsScheduleHour" aria-label="小红书图文发布小时" disabled></select>
+                <span class="platform-time-separator">:</span>
+                <select class="form-select" id="imageTextXhsScheduleMinute" aria-label="小红书图文发布分钟" disabled></select>
+                <input id="imageTextXhsScheduleTime" name="scheduled_at_xiaohongshu" type="hidden" disabled>
+              </div>
+            </div>
           </div>
         </div>
-        <div class="schedule-note">平台独立时间优先；留空的平台使用通用时间。工具只会选择时间并保留页面，不会点击最终发布按钮。</div>
+        <div class="schedule-note">平台独立时间优先；留空的平台使用通用时间。小红书提交预约笔记，其他平台保留填写好的页面。</div>
       </section>
 
       <section class="action-panel" id="imageTextActionPanel"><div class="submit-copy"><strong id="submitTitle">上传图文到勾选的平台</strong><span id="submitHint">请选择图片、填写标题并勾选发布账号</span></div><button class="start-btn" id="startButton" type="submit"><span>↑</span> 上传图文到所选平台</button></section>
@@ -154,6 +169,7 @@
           <div class="platform-title-grid">
             <div class="platform-title-field active"><label for="imageTextTitleDouyin"><span class="title-dot douyin"></span>抖音标题 <i id="imageTextTitleDouyinCount">0 / 30</i></label><input class="form-control" id="imageTextTitleDouyin" name="title_douyin" maxlength="30" placeholder="留空则使用通用标题，最多30字"></div>
             <div class="platform-title-field active"><label for="imageTextTitleKuaishou"><span class="title-dot kuaishou"></span>快手标题 <i id="imageTextTitleKuaishouCount">0 / 30</i></label><input class="form-control" id="imageTextTitleKuaishou" name="title_kuaishou" maxlength="30" placeholder="留空则使用通用标题，最多30字"></div>
+            <div class="platform-title-field active"><label for="imageTextTitleXiaohongshu"><span class="title-dot xhs"></span>小红书标题 <i id="imageTextTitleXiaohongshuCount">0 / 20</i></label><input class="form-control" id="imageTextTitleXiaohongshu" name="title_xiaohongshu" maxlength="20" placeholder="留空则使用通用标题，最多20字"></div>
             <div class="platform-title-field active"><label for="imageTextTitleChannels"><span class="title-dot channels"></span>视频号标题 <i id="imageTextTitleChannelsCount">0 / 100</i></label><input class="form-control" id="imageTextTitleChannels" name="title_channels" maxlength="100" placeholder="留空则使用通用标题"></div>
             <div class="platform-title-field active"><label for="imageTextTitleChannelsShort"><span class="title-dot channels"></span>视频号短标题 <i id="imageTextTitleChannelsShortCount">0 / 16</i></label><input class="form-control" id="imageTextTitleChannelsShort" name="short_title_channels" maxlength="16" placeholder="选填，最多16字"></div>
           </div>

@@ -1,0 +1,26 @@
+{
+  "name": "xhs-publisher",
+  "version": "1.0.0",
+  "description": "小红书多账号登录与图文/视频发布工具",
+  "type": "module",
+  "bin": {
+    "xhs-publisher": "./src/cli.js"
+  },
+  "scripts": {
+    "login": "node src/cli.js login",
+    "whoami": "node src/cli.js whoami",
+    "publish": "node src/cli.js publish",
+    "postinstall": "npx playwright install chromium"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "commander": "^12.1.0",
+    "fast-xml-parser": "^4.5.1",
+    "form-data": "^4.0.1",
+    "mime-types": "^2.1.35",
+    "playwright": "^1.49.1",
+    "qrcode-terminal": "^0.12.0"
+  }
+}

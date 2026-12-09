@@ -23,7 +23,7 @@
 }
 ```
 
-- 图文使用 `type: image_text` 和 `media.images` 路径数组，不保留 `media.video`。平台键为 douyin/kuaishou/channels/bilibili。
+- 图文使用 `type: image_text` 和 `media.images` 路径数组，不保留 `media.video`。图文平台键为 douyin/kuaishou/channels/xiaohongshu。搜狐视频使用 `sohu`，仅支持视频任务。
 - `targets` 可逐平台设置 `title`、`action`、`declaration`、`scheduled_at`；`original` 仅适用于视频号，另有 `short_title`、`hide_location`。不要添加 schema 外字段。
 - 视频封面用 `media.covers` 对象，键只允许 `3:4`、`4:3`、`16:9`。按照 capabilities 中平台及真实视频方向要求整套提供，或全部省略。视频旋转/尺寸由 ffprobe 判断。
 - 相对素材路径以 JSON 所在目录为准；`--file -` 输入以 cwd 为准，可通过 `--base-dir` 指定。优先写 JSON 文件，避免复杂 shell 插值。
@@ -40,7 +40,7 @@ fabu tasks artifacts TASK_ID --json
 fabu tasks verify TASK_ID --platform PLATFORM --account-id ACCOUNT_ID --json
 ```
 
-`submission_unknown` 通过 verify 读取原窗口新回执，不会再次点击。仍无法确定时检查平台作品/投稿记录或请用户核实，再按真实证据记录：
+小红书使用内置发布器，仅支持 `submit`。出现 `submission_unknown` 时到创作者平台核实笔记，再使用 reconcile。其他平台的 `submission_unknown` 通过 verify 读取原窗口新回执，不会再次点击。仍无法确定时检查平台作品/投稿记录或请用户核实，再按真实证据记录：
 
 ```sh
 fabu tasks reconcile TASK_ID --platform PLATFORM --account-id ACCOUNT_ID --result submitted --note '实际核实依据' --json

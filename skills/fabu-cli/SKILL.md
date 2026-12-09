@@ -1,6 +1,6 @@
 ---
 name: fabu-cli
-description: 使用本机 fabu-cli 将视频或图文上传准备或提交到抖音、快手、视频号和 B站，执行账号登录、预约配置、任务查询与结果核实。用户提到 fabu、发布 skill、发布 Ready、多平台内容分发或要求通过此工具发布素材时使用；不用于网站部署或软件发版。
+description: 使用本机 fabu-cli 将视频或图文上传准备或提交到抖音、快手、视频号、B站、搜狐视频和小红书，执行账号登录、预约配置、任务查询与结果核实。用户提到 fabu、发布 skill、发布 Ready、多平台内容分发或要求通过此工具发布素材时使用；不用于网站部署或软件发版。
 ---
 
 # fabu-cli 多平台内容发布
@@ -19,7 +19,7 @@ description: 使用本机 fabu-cli 将视频或图文上传准备或提交到抖
 | --- | --- |
 | 绑定抖音号 / 新增抖音号绑定 | `accounts login --platform douyin --remark <备注> --json`；已有账号重登用 `--account-id` |
 | 更新视频号绑定授权 | `accounts login --platform channels --account-id <账号ID> --json`（视频号授权通常 24 小时内失效） |
-| 批量定时发布、勾原创、不做声明 | 为每条视频建任务：`action: submit`（用户已授权时）、`scheduled_at` 设早中晚、`original: true`（视频号）、`declaration` 省略；平台键 douyin/channels/kuaishou/bilibili |
+| 批量定时发布、勾原创、不做声明 | 为每条视频建任务：`action: submit`（用户已授权时）、`scheduled_at` 设早中晚、`original: true`（视频号）、`declaration` 省略；平台键 douyin/channels/kuaishou/bilibili/sohu |
 | 只准备不上传提交 | `action: prepare`，保留窗口供人工检查 |
 
 ## 执行流程
@@ -34,13 +34,15 @@ description: 使用本机 fabu-cli 将视频或图文上传准备或提交到抖
 
 ## 能力与恢复边界
 
-- 支持平台：抖音、快手、视频号、B站；不支持小红书。每次以 `capabilities --json` 更新下列判断。
-- 视频：四平台均可 prepare；submit 支持回执检测。
-- 图文：抖音、快手、视频号可 prepare；submit 暂不支持；B站图文不支持。
+- 支持平台：抖音、快手、视频号、B站、搜狐视频和小红书。每次以 `capabilities --json` 更新下列判断。
+- 视频：小红书仅支持 submit，其他平台支持 prepare 和 submit。
+- 图文：抖音、快手、视频号支持 prepare，抖音和小红书支持 submit。
+- 搜狐视频（`sohu`）根据同名字幕填写标题、简介和最多 5 个相关话题。有配套封面时用同编号的 16:9 图。按内容选创作声明；营销类口播用「内容含营销信息」。预约支持提前 1 小时至 7 天。
 - 快手无独立标题，`title` 可留空；话题最多 4 个；`original` 不适用。
 - 视频号 `original: true` 勾选原创；未勾选时可能出现“声明原创”提示，程序会点“直接发表”。
 - 默认 action 是 prepare，目标级 action 可覆盖它。用户要求的 submit 不受支持时明确说明，只在已获授权范围内准备素材并交由用户完成，不能报告已发布或擅自绕过工具点击。
-- `submission_unknown` 先运行 `tasks verify` 读取原窗口回执，绝不直接重发；更多恢复命令见 [任务规则](references/task-rules.md)。没有成功提示不能证明未提交。
+- `submission_unknown` 先核对原窗口回执（`tasks verify`）；小红书需到创作者中心核对后使用 `tasks reconcile`，绝不直接重发；更多恢复命令见 [任务规则](references/task-rules.md)。没有成功提示不能证明未提交。
+- 状态 `awaiting_verification` 表示请用户在当前 Chrome 窗口完成验证码。保留原任务和窗口，查询原任务的进度；程序最多等待 2 小时。
 - 准备窗口保持账号锁。用户完成检查后可 `tasks close-windows TASK_ID --json` 释放；不要提前关闭用户仍需检查或点击发布的窗口。同一账号不可并行发布或重登。
 - 不把 `service stop` 当作普通清理：它会关闭窗口并中断运行任务。任务取消、重试、窗口关闭均只作用于本次授权范围。
 - 不输出或复制 `account_data/`、`.fabu/instance.json` 的登录态与凭据。排障先用结构化日志和 artifacts 路径，截图/HTML 可能含账号信息。

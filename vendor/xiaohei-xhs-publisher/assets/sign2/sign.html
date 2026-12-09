@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>XHS cssSign</title>
+  <script src="runtime.js"></script>
+  <script src="sign2.js"></script>
+  <script src="main.js"></script>
+</head>
+<body>
+  <pre id="ready">loading</pre>
+  <script>
+    function mark() {
+      document.getElementById('ready').textContent =
+        typeof window.cssSign === 'function' ? 'ready' : 'missing-cssSign';
+    }
+    window.addEventListener('load', mark);
+    setTimeout(mark, 500);
+    setTimeout(mark, 2000);
+  </script>
+</body>
+</html>

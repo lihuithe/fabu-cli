@@ -11,7 +11,7 @@
 <body data-page="publish">
   <script src="/static/core-shell.js"></script>
   <main class="page-shell"><div class="content-width">
-    <div class="page-title-row"><div><h1>发布Ready</h1><p>使用预先绑定的账号，为所选平台并行打开独立 Chrome 窗口并填写资料</p></div><a class="secondary-btn manage-account-btn" href="/accounts">管理平台账号</a></div>
+    <div class="page-title-row"><div><h1>发布Ready</h1><p>使用预先绑定的账号，向所选平台上传视频并填写资料</p></div><a class="secondary-btn manage-account-btn" href="/accounts">管理平台账号</a></div>
     <form id="publishForm">
       <section class="panel">
         <div class="panel-head"><div><span class="flow-number">1</span><h2>上传视频与填写内容</h2></div><div class="panel-head-actions"><button class="clear-publish-btn" id="clearPublishButton" type="button">清空</button><span class="section-tip">先准备本次发布内容</span></div></div>
@@ -39,16 +39,16 @@
       <section class="panel">
         <div class="panel-head"><div><span class="flow-number">2</span><h2>选择本次发布账号</h2></div><span class="section-tip">同一平台可同时勾选多个账号</span></div>
         <div class="publish-account-groups" id="accountTargetList"><div class="account-list-loading">正在读取已绑定账号…</div></div>
-        <div class="manual-note"><b>按账号选择 · 全部并行执行</b><span>每个勾选的账号会使用自己的独立登录状态，并打开一个独立 Chrome 窗口；各平台默认停留在发布准备页，可为指定平台开启直接发布。</span></div>
+        <div class="manual-note"><b>按账号选择 · 全部并行执行</b><span>每个账号使用自己的登录状态。小红书须开启直接发布，其他平台可在 Chrome 中检查后发布。</span></div>
       </section>
       <section class="panel">
         <div class="panel-head"><div><span class="flow-number">3</span><h2>上传封面与选择声明</h2></div><span class="section-tip">封面选填，不上传则使用平台默认封面</span></div>
         <div class="cover-grid">
           <label class="cover-card" data-ratio="3:4"><span class="ratio-preview vertical"><b>3:4</b></span><strong>竖版封面</strong><small class="cover-use">用于：抖音、快手、视频号</small><input name="cover_3_4" type="file" accept="image/*"><span class="choose-cover">选择图片</span><span class="cover-required">选填</span><button type="button" class="remove-cover" aria-label="删除 3:4 封面" hidden>删除封面</button></label>
           <label class="cover-card" data-ratio="4:3"><span class="ratio-preview landscape"><b>4:3</b></span><strong>横版封面</strong><small class="cover-use">用于：抖音、横屏视频号、B站</small><input name="cover_4_3" type="file" accept="image/*"><span class="choose-cover">选择图片</span><span class="cover-required">选填</span><button type="button" class="remove-cover" aria-label="删除 4:3 封面" hidden>删除封面</button></label>
-          <label class="cover-card" data-ratio="16:9"><span class="ratio-preview wide"><b>16:9</b></span><strong>宽屏封面</strong><small class="cover-use">用于：B站</small><input name="cover_16_9" type="file" accept="image/*"><span class="choose-cover">选择图片</span><span class="cover-required">选填</span><button type="button" class="remove-cover" aria-label="删除 16:9 封面" hidden>删除封面</button></label>
+          <label class="cover-card" data-ratio="16:9"><span class="ratio-preview wide"><b>16:9</b></span><strong>宽屏封面</strong><small class="cover-use">用于：B站、搜狐视频</small><input name="cover_16_9" type="file" accept="image/*"><span class="choose-cover">选择图片</span><span class="cover-required">选填</span><button type="button" class="remove-cover" aria-label="删除 16:9 封面" hidden>删除封面</button></label>
         </div>
-        <div class="cover-map-note"><b>平台封面规则（整套选填）</b><span>抖音：3:4 + 4:3</span><span>快手：3:4</span><span>视频号：横屏 3:4 + 4:3 / 竖屏 3:4</span><span>B站：4:3 + 16:9</span></div>
+        <div class="cover-map-note"><b>平台封面规则（整套选填）</b><span>抖音：3:4 + 4:3</span><span>快手：3:4</span><span>视频号：横屏 3:4 + 4:3 / 竖屏 3:4</span><span>B站：4:3 + 16:9</span><span>搜狐视频：16:9</span><span>小红书：横屏 4:3，竖屏 3:4</span></div>
         <div class="declaration-section">
           <div class="declaration-heading"><div><strong>平台内容声明</strong><small>每个平台使用各自的声明名称与选项</small></div></div>
           <div class="declaration-grid">
@@ -56,8 +56,15 @@
             <div class="declaration-card" data-platform="kuaishou"><div class="declaration-title"><span class="platform-logo kuaishou">快</span><div><strong>快手</strong><small>为作品添加补充说明</small></div></div><select class="form-select" name="declaration_kuaishou" aria-label="快手内容声明"><option selected>为作品添加补充说明</option><option>内容为AI生成</option><option>演绎情节，仅供娱乐</option><option>个人观点，仅供参考</option></select></div>
             <div class="declaration-card" data-platform="channels"><div class="declaration-title"><span class="platform-logo channels">视</span><div><strong>视频号</strong><small>内容标注</small></div></div><select class="form-select" name="declaration_channels" aria-label="视频号内容标注"><option>无需标注</option><option>含AI生成内容</option><option>内容为虚构剧情，仅供娱乐</option><option>个人观点，仅供参考</option><option>内容包含营销广告</option><option>内容为自行拍摄</option></select></div>
             <div class="declaration-card" data-platform="bilibili"><div class="declaration-title"><span class="platform-logo bili">B</span><div><strong>B站</strong><small>创作声明</small></div></div><select class="form-select" name="declaration_bilibili" aria-label="B站创作声明"><option>内容无需标注</option><option>含AI生成内容</option><option>含虚构演绎内容</option><option>内容含营销信息</option><option>个人观点，仅供参考</option><option>内容为转载</option></select></div>
+            <div class="declaration-card" data-platform="sohu"><div class="declaration-title"><span class="platform-logo sohu">狐</span><div><strong>搜狐视频</strong><small>创作声明</small></div></div><select class="form-select" name="declaration_sohu" aria-label="搜狐视频创作声明"><option>无需标注</option><option>含AI生成内容</option><option>含虚构演绎内容</option><option>内容含营销信息</option><option>内容为转载信息</option><option>个人观点，仅供参考</option><option>自制原创</option><option>内容可能引人不适，请谨慎观看</option><option>内容含有高危险行为，请勿模仿</option><option>请理性适度消费</option><option>未成年人请在监护人指导下浏览</option><option>未开放景区</option></select></div>
           </div>
           <div class="publish-setting-options">
+            <label class="sohu-setting" hidden>搜狐可见范围
+              <select class="form-select" id="sohuVisibility" name="sohu_visibility"><option value="">平台默认</option><option value="public">公开</option><option value="private">私有</option></select>
+            </label>
+            <label class="sohu-setting" hidden>搜狐保存设置
+              <select class="form-select" id="sohuDownload" name="sohu_allow_download"><option value="">平台默认</option><option value="true">允许他人保存到相册</option><option value="false">不允许他人保存到相册</option></select>
+            </label>
             <label class="original-option" for="channelsHideLocation">
               <input id="channelsHideLocation" name="channels_hide_location" type="checkbox" value="true">
               <span class="original-check" aria-hidden="true">✓</span>
@@ -75,7 +82,7 @@
               <input class="form-control" id="publishLocation" name="location" maxlength="100" placeholder="选填，输入定位名称；发布时搜索并选择第一条结果">
             </div>
             <div class="direct-publish-setting">
-              <div class="publish-setting-heading"><strong>完成后直接发布</strong><small>按平台单独开启，默认停留在发布准备页</small></div>
+              <div class="publish-setting-heading"><strong>完成后直接发布</strong><small>小红书仅支持直接发布，勾选后提交笔记</small></div>
               <div class="direct-publish-options">
                 <label class="direct-publish-option" for="directPublishDouyin">
                   <input id="directPublishDouyin" name="direct_publish_douyin" type="checkbox" value="true">
@@ -99,6 +106,18 @@
                   <input id="directPublishBilibili" name="direct_publish_bilibili" type="checkbox" value="true">
                   <span class="platform-logo bili">B</span>
                   <span class="direct-publish-copy"><strong>B站</strong><small>填写完成后点击投稿</small></span>
+                  <span class="direct-publish-switch" aria-hidden="true"><i></i></span>
+                </label>
+                <label class="direct-publish-option" for="directPublishSohu">
+                  <input id="directPublishSohu" name="direct_publish_sohu" type="checkbox" value="true">
+                  <span class="platform-logo sohu">狐</span>
+                  <span class="direct-publish-copy"><strong>搜狐视频</strong><small>填写完成后点击发布</small></span>
+                  <span class="direct-publish-switch" aria-hidden="true"><i></i></span>
+                </label>
+                <label class="direct-publish-option" for="directPublishXhs">
+                  <input id="directPublishXhs" name="direct_publish_xiaohongshu" type="checkbox" value="true">
+                  <span class="platform-logo xhs">小</span>
+                  <span class="direct-publish-copy"><strong>小红书</strong><small>通过接口直接提交笔记</small></span>
                   <span class="direct-publish-switch" aria-hidden="true"><i></i></span>
                 </label>
               </div>
@@ -155,6 +174,14 @@
             <label class="field-label" for="channelsScheduleTime">视频号发布时间</label>
             <input class="form-control" id="channelsScheduleTime" name="scheduled_at_channels" type="datetime-local" step="60" disabled>
           </div>
+          <div class="schedule-time-field" data-platform="sohu">
+            <label class="field-label" for="sohuScheduleTime">搜狐视频发布时间</label>
+            <input class="form-control" id="sohuScheduleTime" name="scheduled_at_sohu" type="datetime-local" step="60" disabled>
+          </div>
+          <div class="schedule-time-field" data-platform="xiaohongshu">
+            <label class="field-label" for="xiaohongshuScheduleTime">小红书发布时间</label>
+            <input class="form-control" id="xiaohongshuScheduleTime" name="scheduled_at_xiaohongshu" type="datetime-local" step="60" disabled>
+          </div>
           <div class="schedule-time-field bilibili-schedule-field" data-platform="bilibili">
             <label class="field-label" for="bilibiliScheduleTime">B站发布时间</label>
             <div class="platform-datetime-control">
@@ -179,6 +206,8 @@
             <div class="platform-title-field" data-platform="channels"><label for="titleChannels"><span class="title-dot channels"></span>视频号标题 <i id="titleChannelsCount">0 / 100</i></label><input class="form-control" id="titleChannels" name="title_channels" maxlength="100" placeholder="留空则使用通用标题"></div>
             <div class="platform-title-field" data-platform="channels"><label for="titleChannelsShort"><span class="title-dot channels"></span>视频号短标题 <i id="titleChannelsShortCount">0 / 16</i></label><input class="form-control" id="titleChannelsShort" name="short_title_channels" maxlength="16" placeholder="选填，最多16字，逗号自动转为空格"></div>
             <div class="platform-title-field" data-platform="bilibili"><label for="titleBilibili"><span class="title-dot bili"></span>B站标题 <i id="titleBilibiliCount">0 / 80</i></label><input class="form-control" id="titleBilibili" name="title_bilibili" maxlength="80" placeholder="留空则使用通用标题，最多80字"></div>
+            <div class="platform-title-field" data-platform="sohu"><label for="titleSohu"><span class="title-dot sohu"></span>搜狐视频标题 <i id="titleSohuCount">0 / 500</i></label><input class="form-control" id="titleSohu" name="title_sohu" maxlength="500" placeholder="留空则使用通用标题，最多500字"></div>
+            <div class="platform-title-field" data-platform="xiaohongshu"><label for="titleXhs"><span class="title-dot xhs"></span>小红书标题 <i id="titleXhsCount">0 / 20</i></label><input class="form-control" id="titleXhs" name="title_xiaohongshu" maxlength="20" placeholder="留空则使用通用标题，最多20字"></div>
           </div>
           <footer class="platform-title-modal-actions"><p class="platform-title-default-hint"><span aria-hidden="true">✓</span>未填写时默认使用通用标题</p><span><button class="platform-title-cancel" id="cancelPlatformTitles" type="button">取消</button><button class="platform-title-save" id="savePlatformTitles" type="button">保存</button></span></footer>
         </div>

@@ -1,3 +1,4 @@
+import { ManualVerification, verificationFor } from './manual-verification.js';
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright";
@@ -325,6 +326,7 @@ export class ImageTextChromeRunner {
   }
 
   async #markExpiredLogin(page, platform, job) {
+    await verificationFor(page)?.check();
     if (!(await hasVisibleLoginPrompt(page, platform.key))) return;
     bindingManager.markLoginInvalid(platform.key, job.accountId, LOGIN_INVALID_MESSAGE);
     throw new ImageTextLoginExpiredError(LOGIN_INVALID_MESSAGE);
@@ -418,6 +420,8 @@ export class ImageTextChromeRunner {
     let browser;
     let page;
     let windowCloseGuard;
+    let guard;
+    const watch = page => new ManualVerification(page, (status, message) => this.#stage(job, status, message)).start();
     let closeAfterSubmit = false;
     try {
       this.#throwIfCancelled();
@@ -436,6 +440,7 @@ export class ImageTextChromeRunner {
       const context = await browser.newContext({ storageState: bindingManager.storageState(job.platformKey, job.accountId), viewport: null });
       page = await context.newPage();
       this.page = page;
+      guard = await watch(page);
       windowCloseGuard = createPlatformWindowCloseGuard(browser, context);
       await Promise.race([
         windowCloseGuard.promise,
@@ -446,8 +451,9 @@ export class ImageTextChromeRunner {
       this.#stage(job, "navigating", "正在进入平台图文发布页");
       await page.goto(platform.url, { waitUntil: "commit", timeout: 90_000 });
       await this.#markExpiredLogin(page, platform, job);
-      const input = await openImageTextMode(page, platform);
-      if (!input) {
+      const input = await guard.prepare(async () => {
+        const found = await openImageTextMode(page, platform);
+        if (found) return found;
         const fallbackPage = page.context().pages().slice().reverse().find(candidate => !candidate.isClosed());
         if (fallbackPage) page = fallbackPage;
         await this.#markExpiredLogin(page, platform, job);
@@ -455,10 +461,12 @@ export class ImageTextChromeRunner {
           throw new Error("当前视频号账号需要先完成出镜人身份验证，暂时无法进入图文发表页");
         }
         throw new Error("未找到图文图片上传入口，请检查平台页面是否已调整");
-      }
+      });
       const uploadPage = input.page();
       if (uploadPage !== page) {
+        guard.stop();
         page = uploadPage;
+        guard = await watch(page);
         this.page = page;
         trackImageTextWindow(browser, page, message => this.log(`[${platform.name}/${job.account}] ${message}`));
         await centerPublishWindow(page);
@@ -467,17 +475,19 @@ export class ImageTextChromeRunner {
 
       this.#throwIfCancelled();
       this.#stage(job, "uploading", `正在上传 ${job.images.length} 张图片`);
-      await this.#setImageFiles(page, platform, input, job.images);
+      await guard.prepare(() => this.#setImageFiles(page, platform, input, job.images));
       this.log(`[${platform.name}/${job.account}] ${job.images.length} 张图片已提交给平台`);
-      if (!(await this.#waitForForm(page, platform, job))) throw new Error("等待图片处理或图文表单超时");
+      await guard.prepare(async () => {
+        if (!(await this.#waitForForm(page, platform, job))) throw new Error("等待图片处理或图文表单超时");
+      });
 
       this.#throwIfCancelled();
-      await this.#fillContent(page, platform, job);
+      await guard.prepare(() => this.#fillContent(page, platform, job));
       this.#stage(job, "rights", `正在设置${platform.name}内容声明`);
-      await setRights(page, job, this.log, platform);
+      await guard.prepare(() => setRights(page, job, this.log, platform));
       if (platform.key === "channels" && job.channelsOriginal) {
         this.#stage(job, "original", "正在设置视频号原创声明");
-        const originalResult = await setChannelsOriginalIfAvailable(page);
+        const originalResult = await guard.prepare(() => setChannelsOriginalIfAvailable(page));
         if (originalResult === "failed") throw new Error("视频号原创声明设置失败：未能完成协议确认和原创声明");
         this.log(`[${platform.name}/${job.account}] ${originalResult === "unavailable" ? "当前账号未提供原创声明控件，已跳过" : "已完成原创声明"}`);
       }
@@ -488,7 +498,7 @@ export class ImageTextChromeRunner {
       }
       if (job.scheduledAt) {
         this.#stage(job, "scheduling", `正在选择定时发布时间：${job.scheduledAt.replace("T", " ")}`);
-        await setScheduledPublish(page, platform, job.scheduledAt, message => this.log(`[${platform.name}/${job.account}] ${message}`), { timezone: 'Asia/Shanghai' });
+        await guard.prepare(() => setScheduledPublish(page, platform, job.scheduledAt, message => this.log(`[${platform.name}/${job.account}] ${message}`), { timezone: 'Asia/Shanghai' }));
         await this.#snapshot(page, job, "image_text_schedule_verified");
       }
       if (platform.key === "douyin") {
@@ -501,6 +511,7 @@ export class ImageTextChromeRunner {
           snapshot: prefix => this.#snapshot(page, job, prefix)
         });
       }
+      await guard.check();
       await this.#saveLoginState(context, platform, job);
       await this.#snapshot(page, job, "image_text_ready");
       if (job.directPublish) {
@@ -532,7 +543,7 @@ export class ImageTextChromeRunner {
         await closeBrowser(browser);
       }
     } catch (caughtError) {
-      const error = normalizePlatformWindowError(caughtError);
+      const error = guard?.failure || normalizePlatformWindowError(caughtError);
       const loginExpired = error.code === "LOGIN_EXPIRED";
       const cancelled = this.cancelled || error.message === "任务已取消";
       if (job.submissionStarted) {
@@ -546,11 +557,12 @@ export class ImageTextChromeRunner {
       } else {
         this.#report(job, false, cancelled ? "任务已取消" : error.message, error.code || (loginExpired ? "LOGIN_EXPIRED" : 'AUTOMATION_FAILED'));
       }
-      if (loginExpired) await closeBrowser(browser);
+      if (loginExpired || error.code === "VERIFICATION_TIMEOUT") await closeBrowser(browser);
       const retainBrowser = !loginExpired && page && !page.isClosed();
       if (!retainBrowser) await closeBrowser(browser);
       this.log(`[${platform.name}/${job.account}] 图文任务失败：${error.message}${retainBrowser ? "；浏览器保留供检查" : ""}`);
     } finally {
+      guard?.stop();
       windowCloseGuard?.dispose();
     }
   }

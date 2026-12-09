@@ -8,6 +8,7 @@ import { TaskStore } from './task-store.js';
 import { AccountLocks } from './account-locks.js';
 import { SharedChromeRunner } from './runner.js';
 import { ImageTextChromeRunner } from './image-text-runner.js';
+import { XiaohongshuRunner } from './xiaohongshu-runner.js';
 import { PLATFORMS } from './platforms.js';
 
 const now = () => new Date().toISOString();
@@ -29,7 +30,11 @@ export class TaskService {
   constructor({ dataRoot, accounts, store = new TaskStore(dataRoot), locks = new AccountLocks(), probe, maxConcurrency = 2, maxWindows = 8, runnerFactory } = {}) {
     if (!Number.isInteger(maxConcurrency) || maxConcurrency < 1 || !Number.isInteger(maxWindows) || maxWindows < maxConcurrency) throw new AppError('INVALID_CONFIG', '并发数必须为正整数，窗口上限不能小于并发数');
     Object.assign(this, { dataRoot, accounts, store, locks, probe, maxConcurrency, maxWindows });
-    this.runnerFactory = runnerFactory || ((type, ...callbacks) => new (type === 'video' ? SharedChromeRunner : ImageTextChromeRunner)(...callbacks));
+    this.runnerFactory = runnerFactory || ((type, log, complete, stage, job) => {
+      if (job.platformKey === 'xiaohongshu') return new XiaohongshuRunner(accounts, complete, stage);
+      const Runner = type === 'video' ? SharedChromeRunner : ImageTextChromeRunner;
+      return new Runner(log, complete, stage);
+    });
     this.live = new Map();
     this.queue = [];
     this.stopping = false;
@@ -70,7 +75,9 @@ export class TaskService {
     const outcomes = new Set(task.items.map(i => i.outcome).filter(Boolean));
     task.outcome = outcomes.size === 1 ? [...outcomes][0] : 'mixed';
     task.execution_status = task.finished < task.total ? task.status : task.items.some(i => i.outcome === 'submission_unknown') ? 'needs_attention' : task.failed === task.total ? task.status === 'cancelled' ? 'cancelled' : 'failed' : task.failed ? 'partial_failed' : 'succeeded';
-    task.next_actions = task.items.flatMap(i => i.outcome === 'submission_unknown'
+    task.next_actions = task.items.flatMap(i => i.status === 'awaiting_verification'
+      ? [{ platform: i.platform_key, account_id: i.account_id, action: 'complete_verification', message: i.message }]
+      : i.outcome === 'submission_unknown'
       ? [{ platform: i.platform_key, account_id: i.account_id, action: 'verify_submission', command: 'tasks reconcile', message: '先在平台核实提交结果，再记录 submitted 或 not_submitted' }]
       : i.outcome === 'prepared' && i.window_available ? [{ platform: i.platform_key, account_id: i.account_id, action: 'review_in_browser', message: '资料已准备，请在保留的 Chrome 窗口检查并发布' }]
       : i.error_code === 'LOGIN_EXPIRED' ? [{ platform: i.platform_key, account_id: i.account_id, action: 'login', command: 'accounts login' }] : []);
@@ -106,7 +113,7 @@ export class TaskService {
     return { valid: true, existing_task_id: prepared.existing?.id || null, input: prepared.input,
       media: prepared.assets.map(({ path: _path, ...asset }) => asset),
       targets: prepared.jobs?.map(job => ({ platform: job.platformKey, account_id: job.accountId, title: job.title, declaration: job.declaration, action: job.action, scheduled_at: job.scheduledAt ? `${job.scheduledAt}:00+08:00` : null, use_custom_cover: job.useCustomCover })) || [],
-      warnings: ['账号状态来自本地保存的登录态，实际有效性会在打开平台时验证', '准备模式保留 Chrome 窗口供人工检查；预约时间只会填写到平台表单'] };
+      warnings: ['账号状态来自本地保存的登录态，实际有效性会在打开平台时验证', '准备模式保留 Chrome 窗口供人工检查；预约时间由平台执行'] };
   }
 
   async create(raw, uploads) {
@@ -190,18 +197,20 @@ export class TaskService {
         Object.assign(item, { status: success ? 'ready' : 'failed', outcome: result.outcome || (item.submission_started ? 'submission_unknown' : success ? 'prepared' : 'failed'),
           error_code: code || (success ? '' : item.submission_started ? 'SUBMISSION_UNKNOWN' : 'AUTOMATION_FAILED'),
           message: message || (result.outcome === 'submitted' ? '平台已确认接受提交' : success ? '资料填写完成，等待人工检查并发布' : '平台自动化未完成'),
-          retryable: !success && !item.submission_started, evidence: result.evidence || null, window_available: Boolean(runner.hasOpenWindows?.()) });
+          retryable: !success && (!item.submission_started || result.outcome === 'not_submitted'), evidence: result.evidence || null, window_available: Boolean(runner.hasOpenWindows?.()) });
       }, { type: 'result', success, message, result }),
       (_job, status, message) => update((task, item) => {
         task.status = 'running';
         item.status = status === 'ready' || status === 'failed' || status === 'cancelled' ? 'finalizing' : status;
         item.message = message;
+        if (status === 'awaiting_verification' || status === 'resuming') task.message = message;
         if (status === 'submitting') {
           item.submission_started = true;
           item.submission_started_at = _job.submissionContext?.submittedAt || now();
         }
         item.window_available = Boolean(runner.hasOpenWindows?.());
-      }, { type: 'stage', stage: status, message })
+      }, { type: 'stage', stage: status, message }),
+      entry.job
     );
     entry.runner = runner;
     runner.onWindowClosed = () => {

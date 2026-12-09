@@ -22,6 +22,20 @@ const integer = value => {
   return result;
 };
 const done = task => ['completed', 'cancelled', 'interrupted'].includes(task.status);
+// An explicit --timeout is a caller deadline. With the CLI default, a human
+// verification pause has its own two-hour budget in the service.
+function pollingDeadline(command, seconds) {
+  let previous = Date.now();
+  let deadline = previous + seconds * 1000;
+  return waiting => {
+    const current = Date.now();
+    if (waiting && command.getOptionValueSource('timeout') === 'default') deadline += current - previous;
+    previous = current;
+    return deadline;
+  };
+}
+const needsVerification = task => task.items?.some(item => item.status === 'awaiting_verification');
+
 export function taskExitCode(task) {
   if (task.items?.some(i => i.outcome === 'submission_unknown' || i.error_code === 'LOGIN_EXPIRED')) return 5;
   if (task.failed > 0 && task.failed < task.total) return 4;
@@ -123,13 +137,15 @@ export async function runCLI(argv = process.argv) {
   program.command('schema <name>').description('输出输入 JSON Schema（无需启动服务）').action(name => { if (name !== 'task') throw new AppError('INVALID_INPUT', '仅支持 schema task'); output(taskJSONSchema()); });
   const accounts = program.command('accounts').description('平台账号与登录');
   accounts.command('list').action(async () => output(await request('/accounts')));
-  accounts.command('login').requiredOption('--platform <key>').option('--account-id <id>', '重新登录现有账号').option('--remark <text>', '账号备注').option('--wait', '等待登录完成').option('--timeout <seconds>', '等待秒数', number, 300).action(async options => {
+  accounts.command('login').requiredOption('--platform <key>').option('--account-id <id>', '重新登录现有账号').option('--remark <text>', '账号备注').option('--wait', '等待登录完成').option('--timeout <seconds>', '等待秒数', number, 300).action(async (options, command) => {
     const result = await request(`/accounts/${encodeURIComponent(options.platform)}/login`, { method: 'POST', body: { account_id: options.accountId, remark: options.remark } });
     if (!options.wait) return output(result);
     progress(`请在 Chrome 中完成登录，登录任务 ${result.binding_id}`);
-    const deadline = Date.now() + options.timeout * 1000;
+    const extend = pollingDeadline(command, options.timeout);
+    let deadline = extend(false);
     while (Date.now() < deadline) {
       const status = await request(`/bindings/${encodeURIComponent(result.binding_id)}`);
+      deadline = extend(status.status === 'awaiting_verification');
       if (!status.is_running) return output(status, status.status === 'completed' ? 0 : 5);
       await delay(500);
     }
@@ -147,21 +163,26 @@ export async function runCLI(argv = process.argv) {
   });
   tasks.command('list').option('--limit <number>', '每页条数', integer, 30).option('--offset <number>', '分页偏移', integer, 0).action(async o => output(await request(`/tasks?limit=${o.limit}&offset=${o.offset}`)));
   tasks.command('get <id>').action(async id => output(await request(`/tasks/${encodeURIComponent(id)}`)));
-  tasks.command('wait <id>').option('--timeout <seconds>', '最长等待秒数；超时不取消任务', number, 600).action(async (id, options) => {
-    const deadline = Date.now() + options.timeout * 1000;
+  tasks.command('wait <id>').option('--timeout <seconds>', '最长等待秒数；超时不取消任务', number, 600).action(async (id, options, command) => {
+    const extend = pollingDeadline(command, options.timeout);
+    let deadline = extend(false);
+    let previousMessage;
     let task;
     do {
       task = await request(`/tasks/${encodeURIComponent(id)}`, { timeoutMs: Math.max(1, Math.min(30_000, deadline - Date.now())) });
       if (done(task)) return output(task, taskExitCode(task));
-      progress(`${task.finished}/${task.total} ${task.message}`);
+      deadline = extend(needsVerification(task));
+      const message = `${task.finished}/${task.total} ${task.message}`;
+      if (message !== previousMessage) progress(message);
+      previousMessage = message;
       if (Date.now() < deadline) await delay(Math.min(1000, deadline - Date.now()));
     } while (Date.now() < deadline);
     throw new AppError('WAIT_TIMEOUT', '等待任务超时，任务仍由常驻服务管理', { details: { task_id: id, status: task?.status } });
   });
-  tasks.command('logs <id>').option('--after <cursor>', '上次收到的事件序号', integer, 0).option('--follow', '持续跟踪直到任务结束').option('--jsonl', '每行一个 JSON 事件').option('--timeout <seconds>', '跟踪秒数', number, 600).action(async (id, options) => {
+  tasks.command('logs <id>').option('--after <cursor>', '上次收到的事件序号', integer, 0).option('--follow', '持续跟踪直到任务结束').option('--jsonl', '每行一个 JSON 事件').option('--timeout <seconds>', '跟踪秒数', number, 600).action(async (id, options, command) => {
     let cursor = options.after;
     const all = [];
-    const deadline = Date.now() + options.timeout * 1000;
+    const extend = pollingDeadline(command, options.timeout);
     while (true) {
       const { events } = await request(`/tasks/${encodeURIComponent(id)}/events?after=${cursor}&limit=200`);
       for (const event of events) {
@@ -170,8 +191,10 @@ export async function runCLI(argv = process.argv) {
         else all.push(event);
       }
       if (events.length === 200) continue;
-      if (!options.follow || done(await request(`/tasks/${encodeURIComponent(id)}`))) break;
-      if (Date.now() >= deadline) throw new AppError('WAIT_TIMEOUT', '日志跟踪超时，任务仍在运行', { details: { task_id: id, cursor } });
+      if (!options.follow) break;
+      const task = await request(`/tasks/${encodeURIComponent(id)}`);
+      if (done(task)) break;
+      if (Date.now() >= extend(needsVerification(task))) throw new AppError('WAIT_TIMEOUT', '日志跟踪超时，任务仍在运行', { details: { task_id: id, cursor } });
       await delay(500);
     }
     if (!options.jsonl) output({ events: all, cursor });

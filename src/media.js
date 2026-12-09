@@ -42,7 +42,13 @@ export async function inspectUploads(input, uploads, probe = probeMedia) {
     const extension = path.extname(file.originalname || '').toLowerCase();
     const allowed = entry.kind === 'video' ? ['.mp4', '.mov', '.avi', '.mkv', '.webm'] : ['.jpg', '.jpeg', '.png', '.webp'];
     if (!allowed.includes(extension) || size < 1 || size > (entry.kind === 'video' ? 20 * 1024 ** 3 : 30 * 1024 ** 2)) throw new AppError('INVALID_MEDIA', `素材格式或大小无效：${file.originalname}`);
+    const usesSohu = input.targets.some(target => target.platform === 'sohu');
+    if (usesSohu && entry.kind === 'video' && size >= 4 * 1024 ** 3) throw new AppError('INVALID_MEDIA', '搜狐视频文件须小于 4 GB');
     const metadata = await probe(file.path);
+    if (usesSohu && entry.kind === 'cover' && entry.ratio === '16:9' &&
+      (size > 5 * 1024 ** 2 || metadata.width < 640 || metadata.height < 480 || !['png', 'mjpeg'].includes(metadata.codec))) {
+      throw new AppError('INVALID_MEDIA', '搜狐静态封面须为 JPG 或 PNG，至少 640×480 且不超过 5 MB');
+    }
     if (entry.kind === 'video' && (!/(?:^|,)(?:mov|mp4|avi|matroska|webm)(?:,|$)/.test(metadata.format) || metadata.duration <= 0)) throw new AppError('INVALID_MEDIA', '视频文件必须包含可读取时长的视频流');
     if (entry.kind !== 'video' && !['mjpeg', 'png', 'webp'].includes(metadata.codec)) throw new AppError('INVALID_MEDIA', '图片仅支持 JPG、JPEG、PNG 或 WebP 格式');
     if (entry.kind === 'cover') {

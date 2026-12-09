@@ -1,0 +1,15 @@
+node_modules/
+.DS_Store
+*.log
+playwright-report/
+test-results/
+
+# 登录会话 / 账号绑定信息（切勿提交）
+data/*
+!data/.gitkeep
+.env
+.env.*
+*.pem
+*.key
+storage-state.json
+**/cookies*.json

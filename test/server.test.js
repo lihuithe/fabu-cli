@@ -16,6 +16,7 @@ const testAccounts = Object.fromEntries([
   ["douyin", "抖音测试账号"],
   ["xiaohongshu", "小红书测试账号"],
   ["channels", "视频号测试账号"],
+  ["sohu", "搜狐测试账号"],
   ["bilibili", "B站测试账号"]
 ].map(([key, nickname]) => [key, [{ id: `test-${key}`, platform_key: key, nickname, remark: "", avatar: "", bound: true, login_status: "valid" }]]));
 
@@ -32,7 +33,7 @@ after(async () => {
   if (server.listening) await new Promise((resolve, reject) => server.close(error => (error ? reject(error) : resolve())));
 });
 
-test("服务可启动且健康接口返回四个平台", async () => {
+test("服务可启动且健康接口返回六个平台", async () => {
   if (!server.listening) await new Promise(resolve => server.once("listening", resolve));
   const response = await fetch(`http://127.0.0.1:${testPort}/health`);
   assert.equal(response.status, 200);
@@ -41,15 +42,15 @@ test("服务可启动且健康接口返回四个平台", async () => {
   assert.equal(body.name, "Publish Ready");
   assert.equal(body.version, APP_VERSION);
   assert.equal(body.runtime, `node ${process.version}`);
-  assert.deepEqual(body.platforms, ["douyin", "kuaishou", "channels", "bilibili"]);
+  assert.deepEqual(body.platforms, ["douyin", "kuaishou", "channels", "bilibili", "sohu", "xiaohongshu"]);
 });
 
-test("账号 API 可读取迁移后的四个平台状态", async () => {
+test("账号 API 可读取迁移后的六个平台状态", async () => {
   const response = await fetch(`http://127.0.0.1:${testPort}/api/accounts`);
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.success, true);
-  assert.deepEqual(Object.keys(body.accounts), ["douyin", "kuaishou", "channels", "bilibili"]);
+  assert.deepEqual(Object.keys(body.accounts), ["douyin", "kuaishou", "channels", "bilibili", "sohu", "xiaohongshu"]);
   assert.equal(Object.values(body.accounts).every(Array.isArray), true);
 });
 
@@ -74,7 +75,7 @@ test("账号页与发布页使用多账号列表而不是固定坑位", async ()
   const shellScript = await shellResponse.text();
   const platformLinkScript = await platformLinkResponse.text();
   const platformLinkCss = await platformLinkCssResponse.text();
-  assert.equal((accountsHtml.match(/绑定新账号/g) || []).length, 4);
+  assert.equal((accountsHtml.match(/绑定新账号/g) || []).length, 6);
   assert.match(accountsHtml, /自动采集真实昵称与头像/);
   assert.match(accountsHtml, /<body data-page="accounts">/);
   assert.doesNotMatch(accountsHtml, /id="publishForm"/);
@@ -91,9 +92,7 @@ test("账号页与发布页使用多账号列表而不是固定坑位", async ()
   assert.doesNotMatch(publishHtml, /class="target-card"/);
   assert.equal((publishHtml.match(/class="remove-cover"/g) || []).length, 3);
   assert.match(publishHtml, /点击或拖拽上传视频文件/);
-  assert.match(publishHtml, /id="originalContent"[^>]*name="original"/);
-  assert.match(publishHtml, /小红书声明原创/);
-  assert.match(publishHtml, /勾选后，仅同步至小红书的原创声明/);
+  assert.match(publishHtml, /id="directPublishXhs"[^>]*name="direct_publish_xiaohongshu"/);
   assert.match(publishHtml, /id="channelsHideLocation"[^>]*name="channels_hide_location"/);
   assert.match(publishHtml, /视频号不显示位置/);
   assert.match(publishHtml, /id="channelsOriginal"[^>]*name="channels_original"/);
@@ -103,8 +102,7 @@ test("账号页与发布页使用多账号列表而不是固定坑位", async ()
   assert.match(publishHtml, /id="douyinScheduleDate"/);
   assert.match(publishHtml, /id="douyinScheduleHour"/);
   assert.match(publishHtml, /id="douyinScheduleMinute"/);
-  assert.match(publishHtml, /id="xiaohongshuScheduleDate"[^>]*type="date"/);
-  assert.match(publishHtml, /id="xiaohongshuScheduleTime"[^>]*type="hidden"/);
+  assert.match(publishHtml, /id="xiaohongshuScheduleTime"[^>]*type="datetime-local"/);
   assert.match(publishHtml, /id="channelsScheduleTime"[^>]*step="60"/);
   assert.match(publishHtml, /id="bilibiliScheduleMinute"/);
   assert.doesNotMatch(shellScript, /人工确认发布/);
@@ -141,7 +139,7 @@ test("平台独立标题通过小窗口编辑并默认继承通用标题", async
   }
 });
 
-test("每次选择、绑定或重新登录小红书账号都会提示风险", async () => {
+test("小红书多账号选择、绑定和重新登录沿用统一入口", async () => {
   const browser = await chromium.launch({ executablePath: chromePath(), headless: true });
   try {
     const page = await browser.newPage();
@@ -172,31 +170,22 @@ test("每次选择、绑定或重新登录小红书账号都会提示风险", as
       input.checked = true;
       input.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    await page.locator('#xhsRiskModal').waitFor({ state: 'visible' });
-    await page.click('#xhsRiskContinue');
     await xhsAccounts.nth(1).evaluate((input) => {
       input.checked = true;
       input.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    await page.locator('#xhsRiskModal').waitFor({ state: 'visible' });
-    await page.click('#xhsRiskContinue');
     assert.equal(await xhsAccounts.nth(1).isChecked(), true);
+    assert.equal(await page.isChecked('#directPublishXhs'), false);
 
     await page.goto(`http://127.0.0.1:${testPort}/accounts`);
     const firstBindingRequest = page.waitForRequest(request => request.url().endsWith('/api/accounts/xiaohongshu/bind'));
     await page.locator('.account-platform[data-key="xiaohongshu"] .add-account').click();
-    await page.locator('#xhsRiskModal').waitFor({ state: 'visible' });
-    await page.click('#xhsRiskContinue');
     await firstBindingRequest;
     assert.equal(bindingRequests, 1);
-    assert.equal(await page.locator('#xhsRiskModal').evaluate(element => element.hidden), true);
     const secondBindingRequest = page.waitForRequest(request => request.url().endsWith('/api/accounts/xiaohongshu/bind'));
     await page.locator('.account-platform[data-key="xiaohongshu"] .rebind-account').first().click();
-    await page.locator('#xhsRiskModal').waitFor({ state: 'visible' });
-    await page.click('#xhsRiskContinue');
     await secondBindingRequest;
     assert.equal(bindingRequests, 2);
-    assert.equal(await page.locator('#xhsRiskModal').evaluate(element => element.hidden), true);
   } finally {
     await browser.close();
   }
@@ -255,8 +244,8 @@ test("视频发布和图文发布使用统一的平台声明下拉组件", async
     await routeTestAccounts(page);
 
     await page.goto(`http://127.0.0.1:${testPort}/publish`);
-    assert.equal(await page.locator(".declaration-card .ui-select").count(), 4);
-    assert.equal(await page.locator(".declaration-card select.ui-select-native").count(), 4);
+    assert.equal(await page.locator(".declaration-card .ui-select").count(), 5);
+    assert.equal(await page.locator(".declaration-card select.ui-select-native").count(), 5);
     const videoDouyinAccount = page.locator('.publish-account-option input[data-platform="douyin"]:not(:disabled)').first();
     await videoDouyinAccount.check({ force: true });
     const videoTrigger = page.locator('.declaration-card[data-platform="douyin"] .ui-select-trigger');
@@ -292,7 +281,7 @@ test("发布页清空按钮可重置本次内容并保留账号选择和固定�
     await page.fill("#fixedTopic", "小黑日报助手");
     await page.fill("#topics", "待清空话题");
     await page.fill("#intro", "待清空简介");
-    await page.click('label[for="originalContent"]');
+    await page.click('label[for="channelsOriginal"]');
     await page.click('label[for="channelsHideLocation"]');
     const douyinAccount = page.locator('.publish-account-option input[data-platform="douyin"]:not(:disabled)').first();
     await douyinAccount.waitFor();
@@ -328,7 +317,7 @@ test("发布页清空按钮可重置本次内容并保留账号选择和固定�
     assert.equal(await page.inputValue("#fixedTopic"), "小黑日报助手");
     assert.equal(await page.inputValue("#topics"), "");
     assert.equal(await page.inputValue("#intro"), "");
-    assert.equal(await page.isChecked("#originalContent"), false);
+    assert.equal(await page.isChecked("#channelsOriginal"), false);
     assert.equal(await page.isChecked("#channelsHideLocation"), false);
     assert.equal(await page.isChecked("#scheduleEnabled"), false);
     assert.equal(await page.inputValue("#douyinScheduleTime"), "");
@@ -368,16 +357,16 @@ test("原创和视频号位置开关状态会随发布草稿恢复", async () =>
     const page = await browser.newPage();
     await routeTestAccounts(page);
     await page.goto(`http://127.0.0.1:${testPort}/publish`);
-    assert.equal(await page.isChecked("#originalContent"), false);
+    assert.equal(await page.isChecked("#channelsOriginal"), false);
     assert.equal(await page.isChecked("#channelsHideLocation"), false);
-    await page.click('label[for="originalContent"]');
+    await page.click('label[for="channelsOriginal"]');
     await page.click('label[for="channelsHideLocation"]');
     await page.waitForFunction(() => {
       const draft = JSON.parse(sessionStorage.getItem("publishFormDraftV1") || "null");
-      return draft?.original === true && draft?.channels_hide_location === true;
+      return draft?.channels_original === true && draft?.channels_hide_location === true;
     });
     await page.reload();
-    assert.equal(await page.isChecked("#originalContent"), true);
+    assert.equal(await page.isChecked("#channelsOriginal"), true);
     assert.equal(await page.isChecked("#channelsHideLocation"), true);
   } finally {
     await browser.close();
@@ -392,7 +381,7 @@ test("定时时间输入框整块点击都会打开原生时间选择器", async
     await page.addInitScript(() => {
       window.schedulePickerOpenCount = 0;
       HTMLInputElement.prototype.showPicker = function showPicker() {
-        if (this.id === "xiaohongshuScheduleDate") window.schedulePickerOpenCount += 1;
+        if (this.id === "xiaohongshuScheduleTime") window.schedulePickerOpenCount += 1;
         if (this.id === "bilibiliScheduleDate") window.bilibiliSchedulePickerOpenCount = (window.bilibiliSchedulePickerOpenCount || 0) + 1;
       };
     });
@@ -400,10 +389,9 @@ test("定时时间输入框整块点击都会打开原生时间选择器", async
     const xhsAccount = page.locator('.publish-account-option input[data-platform="xiaohongshu"]:not(:disabled)').first();
     await xhsAccount.waitFor();
     await xhsAccount.evaluate((input) => { input.checked = true; input.dispatchEvent(new Event('change', { bubbles: true })); });
-    await page.click('#xhsRiskContinue');
     await page.click('label[for="scheduleEnabled"]');
     await page.evaluate(() => { window.schedulePickerOpenCount = 0; });
-    await page.click("#xiaohongshuScheduleDate", { position: { x: 20, y: 15 } });
+    await page.click("#xiaohongshuScheduleTime", { position: { x: 20, y: 15 } });
     assert.equal(await page.evaluate(() => window.schedulePickerOpenCount), 1);
   } finally {
     await browser.close();
@@ -433,7 +421,7 @@ test("勾选B站并开启定时发布时显示B站专用五分钟时间框", asy
     await page.click('label[for="scheduleEnabled"]');
     assert.equal(await page.isChecked('#scheduleEnabled'), true);
     assert.equal(await page.locator('#scheduleFields').evaluate(element => element.hidden), false);
-    assert.equal(await page.locator('.schedule-time-field').count(), 5);
+    assert.equal(await page.locator('.schedule-time-field').count(), 7);
     assert.equal(await page.locator('#scheduleFields').evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length), 2);
     assert.equal(await page.isDisabled('#bilibiliScheduleDate'), false);
     assert.equal(await page.isDisabled('#bilibiliScheduleHour'), false);
@@ -614,32 +602,22 @@ test("图文发布页支持多图预览、标题填写、账号选择和独立�
     await page.fill("#imageTextTitleChannelsShort", "视频号短标题");
     await page.click("#saveImageTextPlatformTitles");
     assert.match(await page.locator("#imageTextPlatformTitleSummary").innerText(), /已自定义 1 个平台标题/);
-    assert.equal(await page.locator(".image-text-account-groups .publish-account-group").count(), 3);
+    assert.equal(await page.locator(".image-text-account-groups .publish-account-group").count(), 4);
     assert.equal(await page.locator('.publish-account-group[data-platform="bilibili"]').count(), 0);
     assert.equal(await page.isDisabled("#imageTextDouyinDeclaration"), true);
-    assert.equal(await page.isDisabled("#imageTextXhsDeclaration"), true);
+    assert.equal(await page.isDisabled("#imageTextDirectXhs"), true);
     assert.equal(await page.isDisabled("#imageTextChannelsDeclaration"), true);
-    assert.equal(await page.inputValue("#imageTextXhsDeclaration"), "虚构演绎，仅供娱乐");
-    assert.deepEqual(await page.locator("#imageTextXhsDeclaration option:not([disabled])").allInnerTexts(), [
-      "虚构演绎，仅供娱乐",
-      "笔记含AI合成内容",
-      "内容包含营销广告",
-      "内容来源声明"
-    ]);
     await page.click('.publish-account-option:has(input[data-platform="douyin"])');
     await page.click('.publish-account-option:has(input[data-platform="xiaohongshu"])');
-    await page.click("#imageTextXhsRiskContinue");
     await page.click('.publish-account-option:has(input[data-platform="channels"])');
     assert.equal(await page.isDisabled("#imageTextDouyinDeclaration"), false);
-    assert.equal(await page.isDisabled("#imageTextXhsDeclaration"), false);
+    assert.equal(await page.isDisabled("#imageTextDirectXhs"), false);
     assert.equal(await page.isDisabled("#imageTextChannelsDeclaration"), false);
-    assert.equal(await page.isDisabled("#imageTextXhsOriginal"), false);
     assert.equal(await page.isDisabled("#imageTextChannelsHideLocation"), false);
     assert.equal(await page.isDisabled("#imageTextChannelsOriginal"), false);
     await page.selectOption("#imageTextDouyinDeclaration", "内容由AI生成");
-    await page.selectOption("#imageTextXhsDeclaration", "笔记含AI合成内容");
     await page.selectOption("#imageTextChannelsDeclaration", "含AI生成内容");
-    await page.click('label[for="imageTextXhsOriginal"]');
+    await page.click('label[for="imageTextDirectXhs"]');
     await page.click('label[for="imageTextChannelsHideLocation"]');
     await page.click('label[for="imageTextChannelsOriginal"]');
     await page.click('label[for="imageTextScheduleEnabled"]');
@@ -729,9 +707,9 @@ test("图文发布页支持多图预览、标题填写、账号选择和独立�
     assert.equal(await page.inputValue("#imageTextTitleDouyin"), "抖音图文标题");
     assert.equal(await page.inputValue("#imageTextTitleChannelsShort"), "视频号短标题");
     assert.equal(await page.inputValue("#imageTextDouyinDeclaration"), "内容由AI生成");
-    assert.equal(await page.inputValue("#imageTextXhsDeclaration"), "笔记含AI合成内容");
     assert.equal(await page.inputValue("#imageTextChannelsDeclaration"), "含AI生成内容");
-    assert.equal(await page.isChecked("#imageTextXhsOriginal"), true);
+    assert.equal(await page.isChecked("#imageTextDirectXhs"), false);
+    await page.click('label[for="imageTextDirectXhs"]');
     assert.equal(await page.isChecked("#imageTextChannelsHideLocation"), true);
     assert.equal(await page.isChecked("#imageTextChannelsOriginal"), true);
     assert.equal(await page.isChecked("#imageTextScheduleEnabled"), true);
@@ -751,9 +729,8 @@ test("图文发布页支持多图预览、标题填写、账号选择和独立�
     assert.match(submittedBody, /抖音图文标题/);
     assert.match(submittedBody, /视频号短标题/);
     assert.match(submittedBody, /内容由AI生成/);
-    assert.match(submittedBody, /笔记含AI合成内容/);
     assert.match(submittedBody, /含AI生成内容/);
-    assert.match(submittedBody, /name="original"/);
+    assert.match(submittedBody, /name="direct_publish_xiaohongshu"\s+true/);
     assert.match(submittedBody, /name="channels_hide_location"/);
     assert.match(submittedBody, /name="channels_original"/);
     assert.match(submittedBody, /name="schedule_enabled"/);
@@ -771,7 +748,7 @@ test("图文任务明确拒绝B站目标", async () => {
   form.append("title", "测试标题");
   const response = await fetch(`http://127.0.0.1:${testPort}/api/image-text/tasks`, { method: "POST", body: form });
   assert.equal(response.status, 400);
-  assert.match((await response.json()).detail, /仅支持抖音、快手和视频号/);
+  assert.match((await response.json()).detail, /仅支持抖音、快手、小红书和视频号/);
 });
 
 test("发布任务按平台和账号 ID 校验目标", async () => {
@@ -826,5 +803,26 @@ test("三个工作台页面直接打开，没有软件登录更新请求和残�
     }
     assert.deepEqual(requests.filter(route => /\/api\/(session|auth|payments|app\/version)/.test(route)), []);
     assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test("搜狐视频工作台可选账号、定时、封面和独立发布资料", async () => {
+  const browser = await chromium.launch({ executablePath: chromePath(), headless: true });
+  try {
+    const page = await browser.newPage();
+    await routeTestAccounts(page);
+    await page.goto(`http://127.0.0.1:${testPort}/publish`);
+    await page.locator('.publish-account-option input[data-platform="sohu"]').check({ force: true });
+    await page.click('label[for="scheduleEnabled"]');
+    assert.equal(await page.isEnabled('#sohuScheduleTime'), true);
+    assert.equal(await page.isEnabled('select[name="declaration_sohu"]'), true);
+    assert.equal(await page.isVisible('#sohuVisibility'), true);
+    assert.equal(await page.isVisible('#sohuDownload'), true);
+    assert.equal(await page.isChecked('#directPublishSohu'), false);
+    await page.click('#openPlatformTitles');
+    await page.fill('#titleSohu', '根据字幕撰写的标题');
+    await page.click('#savePlatformTitles');
+    assert.equal(await page.inputValue('#titleSohu'), '根据字幕撰写的标题');
+    assert.deepEqual(await page.evaluate(() => COVER_REQUIREMENTS.sohu), ['16:9']);
   } finally { await browser.close(); }
 });

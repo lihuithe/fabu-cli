@@ -98,7 +98,9 @@ test('CLI 后台服务独立于命令生命周期，同一目录启动复用同�
   assert.equal(repeated.json.data.pid, started.json.data.pid);
   const instance = await discoverService(root);
   const capabilities = await requestService(instance, '/capabilities');
-  assert.equal(capabilities.platforms.xiaohongshu, undefined);
+  for (const type of ['video', 'image_text']) {
+    assert.deepEqual(capabilities.platforms.xiaohongshu[type], { prepare: false, submit: true, submission_verification: 'platform_api_receipt' });
+  }
   assert.equal(capabilities.platforms.douyin.image_text.submit, true);
   assert.equal(capabilities.platforms.kuaishou.image_text.submit, false);
   assert.equal(capabilities.platforms.channels.image_text.submit, false);
