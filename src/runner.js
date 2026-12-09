@@ -6,7 +6,7 @@ import { chromium } from "playwright";
 import { bindingManager, chromePath, sohuNickname, hasVisibleLoginPrompt, LOGIN_INVALID_MESSAGE } from "./account-binding.js";
 import { appendTopics, dismissKuaishouPublishGuide, fillFirst, findVideoInput, setChannelsLocationHidden, setChannelsOriginalIfAvailable, setPublishLocation, setRights, visibleFirst } from "./browser-utils.js";
 import { ChannelsVideoUploadMonitor, confirmDefaultCover, platformCoverSignature, uploadCovers, waitDouyinVideoUploaded, waitForPlatformCoverChange, waitKuaishouVideoUploaded } from "./cover-handlers.js";
-import { PLATFORMS } from "./platforms.js";
+import { PLATFORMS, XHS_BROWSER_PUBLISH_DISABLED } from "./platforms.js";
 import { normalizePlatformWindowError } from "./platform-window.js";
 import { setScheduledPublish } from "./schedule-publish.js";
 import { submitAndVerify, verifySubmission } from './submission.js';
@@ -340,6 +340,11 @@ export class SharedChromeRunner {
   }
 
   async #runJob(job) {
+    if (job.platformKey === "xiaohongshu") {
+      this.#stage(job, "failed", XHS_BROWSER_PUBLISH_DISABLED);
+      this.#report(job, false, XHS_BROWSER_PUBLISH_DISABLED, "UNSUPPORTED_CAPABILITY", { outcome: "failed" });
+      return;
+    }
     const platform = PLATFORMS[job.platformKey];
     let browser;
     let page;

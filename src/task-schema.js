@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { DateTime } from 'luxon';
 import { AppError } from './errors.js';
-import { PLATFORMS, DECLARATION_OPTIONS, channelsShortTitleStatus, mergeTopics, normalizeDeclaration, scheduleMaxDays, coverSetStatus } from './platforms.js';
+import { PLATFORMS, DECLARATION_OPTIONS, XHS_BROWSER_PUBLISH_DISABLED, channelsShortTitleStatus, mergeTopics, normalizeDeclaration, scheduleMaxDays, coverSetStatus } from './platforms.js';
 
 const platform = z.enum(Object.keys(PLATFORMS));
 const action = z.enum(['prepare', 'submit']);
@@ -35,6 +35,9 @@ export function parseTask(value) {
   if (input.type === 'image_text' && (!input.media.images?.length || input.media.video || Object.keys(input.media.covers).length)) throw new AppError('INVALID_MEDIA', '图文任务必须提供 images，不能提供 video 或 covers');
   const keys = input.targets.map(t => `${t.platform}:${t.account_id}`);
   if (new Set(keys).size !== keys.length) throw new AppError('DUPLICATE_TARGET', '同一个账号不能在任务中重复出现');
+  if (input.targets.some(target => target.platform === 'xiaohongshu' && (target.action ?? input.action) === 'prepare')) {
+    throw new AppError('UNSUPPORTED_CAPABILITY', XHS_BROWSER_PUBLISH_DISABLED, { details: { platform: 'xiaohongshu', type: input.type, action: 'prepare' } });
+  }
   return input;
 }
 

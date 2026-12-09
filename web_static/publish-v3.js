@@ -751,7 +751,7 @@ function resetButton() {
   button.innerHTML = '<span>↑</span> 上传视频到所选平台';
   submitTitle.textContent = '上传到勾选的平台';
   const count = selectedTargets().length;
-  submitHint.textContent = count ? `已选择 ${count} 个账号，每个账号会并行打开独立 Chrome 窗口` : '请先选择本次需要发布的账号';
+  submitHint.textContent = count ? `已选择 ${count} 个账号，将按各平台设置执行任务` : '请先选择本次需要发布的账号';
 }
 
 function updateCovers() {
@@ -1129,7 +1129,7 @@ function showPlatformNotice(result) {
     ? `${result.platform} · ${result.account || '账号'}上传成功`
     : `${result.platform} · ${result.account || '账号'}处理未完成`;
   const message = document.createElement('span');
-  message.textContent = result.message || (result.success ? '视频与资料已处理完成' : '请检查平台页面');
+  message.textContent = result.message || (result.success ? '视频与资料已处理完成' : '请查看账号的处理结果');
   copy.append(title, message);
   notice.append(icon, copy);
   document.getElementById('platformNoticeStack').appendChild(notice);
@@ -1147,10 +1147,10 @@ function showCompletionModal(task) {
     ? '部分平台处理未完成'
     : task.outcome === 'submitted' ? '平台已确认接受提交' : '所选平台上传成功';
   document.getElementById('completionMessage').textContent = loginExpired.length
-    ? '对应平台窗口已自动关闭，账号已设为不可选，请重新登录'
+    ? '请在账号页重新登录对应账号'
     : hasError
-    ? '请根据下方结果检查对应平台页面'
-    : task.message || '视频上传与资料填写已完成，请在平台页面检查后发布';
+    ? '请查看下方账号结果及核实提示'
+    : task.message || '请查看各账号的处理结果';
   const results = document.getElementById('completionResults');
   results.replaceChildren();
   (task.results || []).forEach((result) => {
@@ -1170,7 +1170,7 @@ function showLoginExpiredModal(results) {
   const dialog = completionModal.querySelector('.completion-dialog');
   dialog.classList.add('has-error');
   document.getElementById('completionTitle').textContent = '平台账号登录已过期';
-  document.getElementById('completionMessage').textContent = '以下平台窗口已自动关闭，账号已设为不可选，请重新登录';
+  document.getElementById('completionMessage').textContent = '请在账号页重新登录下列账号';
   const rows = document.getElementById('completionResults');
   rows.replaceChildren();
   results.forEach((result) => {
@@ -1210,11 +1210,11 @@ function setTaskUi(status, task = {}) {
     clearInterval(taskTimer);
     resetButton();
     if (task.failed) {
-      submitTitle.textContent = '本次有平台未完成，可调整后重新上传';
-      submitHint.textContent = issues || '请检查各平台页面后重新上传';
+      submitTitle.textContent = '本次有平台未完成';
+      submitHint.textContent = issues || '请查看各账号的结果和核实提示';
     } else {
-      submitTitle.textContent = task.outcome === 'submitted' ? '平台已确认接受提交' : '所选平台视频上传与资料填写完成';
-      submitHint.textContent = task.message || '请在各 Chrome 窗口检查资料并手动发布';
+      submitTitle.textContent = task.outcome === 'submitted' ? '平台已确认接受提交' : '所选平台的视频任务已完成';
+      submitHint.textContent = task.message || '请查看各账号的处理结果';
     }
     showCompletionModal(task);
     void loadPublishAccounts().catch(() => {});
@@ -1224,9 +1224,9 @@ function setTaskUi(status, task = {}) {
   actionPanel.classList.add('task-running');
   button.dataset.taskRunning = 'true';
   button.disabled = true;
-  button.innerHTML = '<span>···</span> 正在并行打开并填写平台页面';
+  button.innerHTML = '<span>···</span> 正在处理视频任务';
   submitTitle.textContent = `正在并行处理所选平台${task.finished ? `（${task.finished}/${task.total}）` : ''}`;
-  submitHint.textContent = task.message || '每个平台会打开一个独立 Chrome 窗口并同时执行';
+  submitHint.textContent = task.message || '正在按各账号的发布设置执行';
 }
 
 async function pollTask() {

@@ -1,4 +1,5 @@
 export const FINAL_ACTION = /^\s*(?:(?:立即|确认|一键)?(?:发布|发表|提交|投递|投稿)(?:作品|视频|内容)?|publish)\s*$/i;
+export const XHS_BROWSER_PUBLISH_DISABLED = "小红书网页准备和自动填表已下线。发布请显式选择 submit，由内置接口发布器执行。";
 
 export const KUAISHOU_DECLARATION_PLACEHOLDER = "为作品添加补充说明";
 

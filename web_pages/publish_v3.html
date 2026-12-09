@@ -133,7 +133,7 @@
               <input id="scheduleEnabled" name="schedule_enabled" type="checkbox" value="true">
               <span class="schedule-switch-track" aria-hidden="true"></span>
             </label>
-            <span class="schedule-switch-copy"><strong>开启定时发布</strong><small>开启后，将在各平台发布准备页选择下面的时间</small></span>
+            <span class="schedule-switch-copy"><strong>开启定时发布</strong><small>按平台设置预约发布时间</small></span>
           </div>
           <div class="schedule-fields" id="scheduleFields" hidden>
           <div class="schedule-time-field schedule-common-field">
@@ -194,9 +194,9 @@
           </div>
           </div>
         </div>
-        <div class="schedule-note">平台独立时间优先；未单独设置的平台使用通用发布时间。仅勾选“完成后直接发布”的平台会自动点击最终发布按钮。</div>
+        <div class="schedule-note">平台独立时间优先，留空时使用通用时间。小红书通过接口提交预约。其他平台勾选直接发布后会在网页提交预约。</div>
       </section>
-      <section class="action-panel"><div class="submit-copy"><strong id="submitTitle">上传到勾选的平台</strong><span id="submitHint">使用已绑定账号，为每个平台并行打开独立 Chrome 窗口</span></div><button class="start-btn" id="startButton" type="submit"><span>↑</span> 上传视频到所选平台</button></section>
+      <section class="action-panel"><div class="submit-copy"><strong id="submitTitle">上传到勾选的平台</strong><span id="submitHint">请勾选发布账号及对应的发布方式</span></div><button class="start-btn" id="startButton" type="submit"><span>↑</span> 上传视频到所选平台</button></section>
       <div class="platform-title-modal" id="platformTitleModal" hidden>
         <div class="platform-title-dialog" role="dialog" aria-modal="true" aria-labelledby="platformTitleModalTitle">
           <header class="platform-title-modal-head"><div><span class="platform-title-modal-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 6.5h16M4 12h10M4 17.5h7"/><path d="m17 15 3 3-3 3M20 18h-6"/></svg></span><span><h2 id="platformTitleModalTitle">自定义平台标题</h2><p>留空的平台将自动使用通用标题</p></span></div><button type="button" id="platformTitleClose" aria-label="关闭自定义平台标题">×</button></header>

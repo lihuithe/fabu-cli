@@ -10,6 +10,7 @@ import { createPlatformWindowCloseGuard, normalizePlatformWindowError } from "./
 import { setScheduledPublish } from "./schedule-publish.js";
 import { submitAndVerify, verifySubmission } from "./submission.js";
 import { selectDouyinBgm } from "./douyin-bgm.js";
+import { XHS_BROWSER_PUBLISH_DISABLED } from "./platforms.js";
 
 // 图文自动最终发布目前只对抖音开放（与 task-schema 的能力表一致）；其他平台即便收到 submit 也拒绝点击。
 export const IMAGE_TEXT_SUBMIT_PLATFORMS = Object.freeze(["douyin"]);
@@ -416,6 +417,11 @@ export class ImageTextChromeRunner {
   }
 
   async #runJob(job) {
+    if (job.platformKey === "xiaohongshu") {
+      this.#stage(job, "failed", XHS_BROWSER_PUBLISH_DISABLED);
+      this.#report(job, false, XHS_BROWSER_PUBLISH_DISABLED, "UNSUPPORTED_CAPABILITY", { outcome: "failed" });
+      return;
+    }
     const platform = IMAGE_TEXT_PLATFORMS[job.platformKey];
     let browser;
     let page;

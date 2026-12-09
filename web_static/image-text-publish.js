@@ -681,7 +681,7 @@ function showCompletion(task) {
   completionDialog.classList.toggle('has-error', failed);
   completionDialog.querySelector('.completion-icon').textContent = failed ? '!' : '✓';
   document.getElementById('imageTextCompletionTitle').textContent = failed ? '部分图文账号未完成' : '图文资料处理完成';
-  document.getElementById('imageTextCompletionMessage').textContent = failed ? '请查看失败原因和保留的平台页面' : '请查看各账号的处理结果';
+  document.getElementById('imageTextCompletionMessage').textContent = failed ? '请查看各账号的结果和核实提示' : '请查看各账号的处理结果';
   const results = document.getElementById('imageTextCompletionResults');
   results.replaceChildren();
   (task.results || []).forEach(result => {
@@ -705,8 +705,8 @@ function setTaskUi(task) {
     localStorage.removeItem(ACTIVE_TASK_KEY);
     resetTaskButton();
     actionPanel.classList.add(task.failed ? 'task-error' : 'task-completed');
-    submitTitle.textContent = task.failed ? '本次有图文账号未完成' : '所选平台图文资料填写完成';
-    submitHint.textContent = task.message || '请在各 Chrome 窗口检查资料并手动发布';
+    submitTitle.textContent = task.failed ? '本次有图文账号未完成' : '所选账号的图文任务已完成';
+    submitHint.textContent = task.message || '请查看各账号的处理结果';
     showCompletion(task);
     void loadAccounts().catch(() => {});
     return;
@@ -714,9 +714,9 @@ function setTaskUi(task) {
   actionPanel.classList.add('task-running');
   startButton.dataset.taskRunning = 'true';
   startButton.disabled = true;
-  startButton.innerHTML = '<span>···</span> 正在并行打开并填写图文页面';
+  startButton.innerHTML = '<span>···</span> 正在处理图文任务';
   submitTitle.textContent = `正在处理图文任务${task.finished ? `（${task.finished}/${task.total}）` : ''}`;
-  submitHint.textContent = task.message || '每个平台会打开一个独立 Chrome 窗口';
+  submitHint.textContent = task.message || '正在按各账号的发布设置执行';
 }
 
 async function pollTask() {
